@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 let server;
 let browser;
 let origin;
-const modulePath = "/javascripts/discourse/lib/wiblio-pdf-viewer.js";
+const modulePath = "/assets/javascripts/discourse/lib/wiblio-pdf-viewer.js";
 function makePdf(scanned = false) {
   const content = scanned
     ? "q 280 0 0 280 140 180 cm /Scan Do Q"
@@ -36,7 +36,7 @@ function makePdf(scanned = false) {
     "latin1",
   );
 }
-const html = `<!doctype html><meta name="viewport" content="width=device-width"><style>body{min-height:3200px}article{margin-top:1100px}</style><link rel="stylesheet" href="/common/common.scss"><article id="post_2"><div class="cooked"><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a> <a class="attachment" href="/uploads/short-url/file.odt">Info.odt</a></div></article><script type="module">
+const html = `<!doctype html><meta name="viewport" content="width=device-width"><style>body{min-height:3200px}article{margin-top:1100px}</style><link rel="stylesheet" href="/assets/stylesheets/common/wiblio-pdf-viewer.scss"><article id="post_2"><div class="cooked"><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a> <a class="attachment" href="/uploads/short-url/file.odt">Info.odt</a></div></article><script type="module">
 import { decoratePdfAttachments } from '${modulePath}';
 const params = new URLSearchParams(location.search);
 const original = document.querySelector('.cooked');
@@ -52,7 +52,7 @@ if (params.has('denied')) {
 if (params.has('more')) {
   cooked.insertAdjacentHTML('afterbegin', '<a class="attachment" href="/uploads/short-url/another.pdf">Another.pdf</a>');
 }
-const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/assets/pdf-reader.js', workerUrl: '/assets/pdf-worker.js', translate: (key) => ({ open: 'PDF öffnen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
+const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/public/javascripts/pdf-reader.js', workerUrl: '/public/javascripts/pdf-worker.js', translate: (key) => ({ open: 'PDF öffnen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
 window.decorate = () => decoratePdfAttachments(cooked, options);
 window.decorate();
 window.legacyAttachmentClicks = 0;
@@ -89,8 +89,8 @@ before(async () => {
       res.end(html);
     } else if (
       path === modulePath ||
-      path.startsWith("/assets/") ||
-      path === "/common/common.scss"
+      path.startsWith("/public/javascripts/") ||
+      path === "/assets/stylesheets/common/wiblio-pdf-viewer.scss"
     ) {
       try {
         const body = await readFile(new URL(`..${path}`, import.meta.url));
@@ -138,7 +138,9 @@ test("decorates an existing PDF once and preserves its original download", async
   const page = await openTopic(t);
   await openButton(page).waitFor({ timeout: 2500 });
   assert.equal(
-    await page.locator('script[src="/assets/pdf-reader.js"]').count(),
+    await page
+      .locator('script[src="/public/javascripts/pdf-reader.js"]')
+      .count(),
     0,
   );
   await page.evaluate(() => window.decorate());
@@ -239,7 +241,7 @@ test("a denied attachment stays denied and the return and original download rema
     await viewer(page)
       .getByRole("link", { name: "Herunterladen" })
       .getAttribute("href"),
-    `${origin}/secure-uploads/original/denied.pdf`,
+    `${origin}/secure-uploads/original/denied.pdf?dl=1`,
   );
   await viewer(page)
     .getByRole("button", { name: "Zurück zum Beitrag" })

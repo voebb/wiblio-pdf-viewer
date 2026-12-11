@@ -280,8 +280,15 @@ function openViewer(entry, page = 1, fromAddress = false) {
   back.autofocus = true;
   const title = element("h1", header, { id: "wiblio-pdf-title" });
   title.textContent = entry.name;
+  const downloadUrl = new URL(entry.url);
+  if (
+    downloadUrl.origin === location.origin &&
+    /\/(?:uploads|secure-uploads)\//.test(downloadUrl.pathname)
+  ) {
+    downloadUrl.searchParams.set("dl", "1");
+  }
   const download = element("a", header, {
-    href: entry.url,
+    href: downloadUrl.href,
     download: entry.name,
     target: "_blank",
     rel: "noopener",

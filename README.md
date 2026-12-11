@@ -1,20 +1,16 @@
 # Wiblio PDF Viewer
 
-Ein Klick auf den Dateinamen oder **PDF öffnen** öffnet den Wiblio PDF Viewer. Die Vollbildansicht bietet Suche, Zoom, Seitenminiaturen und einen Link zur aktuellen Seite. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen sie. Beim Öffnen aus einem Beitrag bleiben Scrollposition und Fokus erhalten.
+Das Discourse-Plugin öffnet PDF-Anhänge über den Dateinamen oder **PDF öffnen**. Direkt im Browser aufgerufene PDF-Kurzlinks führen zum zugehörigen Beitrag und starten den Vollbild-Viewer. Voraussetzung ist ein Beitrag, den das aktuelle Konto sehen darf. Der Viewer bietet Suche, Zoom, Seitenminiaturen und Links zu einzelnen Seiten. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen ihn.
 
-Die Komponente ruft die PDF-Datei über den vorhandenen Anhangslink im Browser ab. Private Uploads nutzen die bestehende Discourse-Sitzung. Ein Download bleibt auch bei einem Ladefehler verfügbar. Fremde Hosts müssen den Browserzugriff per CORS erlauben.
+Die Komponente ruft PDF-Daten über den bestehenden Discourse-Upload ab. **Herunterladen** verwendet den Discourse-Parameter `dl=1`. Die normalen Zugriffsprüfungen für Uploads greifen auch bei direkten Links.
 
 ## Installation
 
-Ein Archiv des Repositorys in **Administration → Erscheinungsbild → Komponenten** hochladen und **Wiblio PDF Viewer** dem Wiblio-Theme zuordnen. Das Archiv lässt sich in der VM aus dem Commit erzeugen.
-
-```sh
-git archive --format=tar.gz -o ../wiblio-pdf-viewer.tar.gz HEAD
-```
+Als Plugin in Discourse installieren und die Einstellung `wiblio_pdf_viewer_enabled` aktivieren. Wenn die ältere gleichnamige Theme-Komponente vorhanden ist, diese beim Wechsel vom Wiblio-Theme lösen.
 
 ## Entwicklung
 
-Die beiden ausgelieferten Assets enthalten PDF.js samt Worker, Bilddecodern, PDF-Schriften und Zeichenkodierungen. Die Build-Abhängigkeiten sind im Lockfile festgeschrieben. Lizenztexte stehen in `vendor/`.
+Die Build-Abhängigkeiten für die beiden mitgelieferten PDF.js-Assets stehen im Lockfile. Lizenztexte und Hinweise zu eingebundenen Komponenten liegen in `vendor/`.
 
 ```sh
 npm ci
@@ -23,4 +19,4 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-`WIBLIO_CHROME` kann auf ein vorhandenes Chromium zeigen. In `codex-lokal` stehen die gemeinsamen Chromium-Bibliotheken unter `$HOME/code/wiblio-umbau/.chat-browser/libs/usr/lib/x86_64-linux-gnu` zur Verfügung.
+Den Rails-Request-Test im Discourse-Checkout über `bin/rspec plugins/wiblio-pdf-viewer/spec/requests/pdf_navigation_spec.rb` ausführen. `WIBLIO_CHROME` kann auf ein vorhandenes Chromium zeigen. In `codex-lokal` liegen die gemeinsamen Chromium-Bibliotheken unter `$HOME/code/wiblio-umbau/.chat-browser/libs/usr/lib/x86_64-linux-gnu`.

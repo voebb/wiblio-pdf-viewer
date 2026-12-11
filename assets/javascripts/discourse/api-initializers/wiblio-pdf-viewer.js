@@ -1,16 +1,17 @@
-import { themePrefix } from "virtual:theme";
 import { apiInitializer } from "discourse/lib/api";
+import getURL from "discourse/lib/get-url";
 import { i18n } from "discourse-i18n";
 import { decoratePdfAttachments } from "../lib/wiblio-pdf-viewer";
 
 export default apiInitializer((api) => {
-  const libraryUrl = settings.theme_uploads_local?.pdf_reader;
-  const workerUrl = settings.theme_uploads_local?.pdf_worker;
-
-  if (!libraryUrl || !workerUrl) {
+  if (
+    !api.container.lookup("service:site-settings").wiblio_pdf_viewer_enabled
+  ) {
     return;
   }
 
+  const assetUrl = (file) =>
+    getURL(`/plugins/wiblio-pdf-viewer/javascripts/${file}.js?v=1.1.0`);
   api.decorateCookedElement(
     (element, helper) => {
       const post = helper?.model;
@@ -18,9 +19,9 @@ export default apiInitializer((api) => {
         return decoratePdfAttachments(element, {
           postNumber: post.post_number,
           postUrl: post.url,
-          libraryUrl,
-          workerUrl,
-          translate: (key) => i18n(themePrefix(key)),
+          libraryUrl: assetUrl("pdf-reader"),
+          workerUrl: assetUrl("pdf-worker"),
+          translate: (key) => i18n(`wiblio_pdf_viewer.${key}`),
         });
       }
     },

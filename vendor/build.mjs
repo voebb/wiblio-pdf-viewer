@@ -59,12 +59,12 @@ await build({
   minify: true,
   target: "es2022",
   globalName: "WiblioPdfJs",
-  outfile: "assets/pdf-reader.js",
+  outfile: "public/javascripts/pdf-reader.js",
   legalComments: "inline",
 });
 
-// Discourse gives each JavaScript upload a separate hashed URL. Bundle the two
-// software image decoders into the worker so it has no sibling URLs to resolve.
+// Bundle both software image decoders into the worker so it needs no
+// separate decoder requests and can run with the normal Discourse CSP.
 const workerDir = resolve(distribution, "legacy/build");
 const worker = await readFile(join(workerDir, "pdf.worker.mjs"), "utf8");
 const dynamicDecoder =
@@ -92,7 +92,7 @@ await build({
   minify: true,
   format: "esm",
   target: "es2022",
-  outfile: "assets/pdf-worker.js",
+  outfile: "public/javascripts/pdf-worker.js",
   legalComments: "inline",
 });
 
