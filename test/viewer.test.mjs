@@ -55,6 +55,15 @@ if (params.has('more')) {
 const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/assets/pdf-reader.js', workerUrl: '/assets/pdf-worker.js', translate: (key) => ({ open: 'PDF öffnen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
 window.decorate = () => decoratePdfAttachments(cooked, options);
 window.decorate();
+window.legacyAttachmentClicks = 0;
+if (params.has('legacy')) {
+  cooked.addEventListener('click', (event) => {
+    if (event.target.closest('a.attachment')) {
+      event.preventDefault();
+      window.legacyAttachmentClicks++;
+    }
+  });
+}
 if (original !== cooked) { original.replaceWith(cooked); }
 </script>`;
 
@@ -242,4 +251,22 @@ test("resolves relative attachment links while Discourse decorates a detached po
   const page = await openTopic(t, "?detached=1");
   await openReader(page);
   await viewer(page).locator(".page canvas").first().waitFor({ timeout: 6000 });
+});
+
+test("opens the viewer from the file name before the legacy attachment handler and returns focus to the link", async (t) => {
+  const page = await openTopic(t, "?legacy=1");
+  const file = page.getByRole("link", { name: "Handbuch.pdf" });
+  await file.click();
+  await viewer(page).locator(".page canvas").first().waitFor({ timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.legacyAttachmentClicks), 0);
+  await page.keyboard.press("Escape");
+  await viewer(page).waitFor({ state: "hidden" });
+  assert.equal(
+    await file.evaluate((link) => document.activeElement === link),
+    true,
+  );
+
+  await file.click({ modifiers: ["Control"] });
+  assert.equal(await page.evaluate(() => window.legacyAttachmentClicks), 1);
+  assert.equal(await viewer(page).count(), 0);
 });

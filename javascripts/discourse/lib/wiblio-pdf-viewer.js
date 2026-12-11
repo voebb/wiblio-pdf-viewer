@@ -131,6 +131,34 @@ export function decoratePdfAttachments(cooked, options) {
     trigger.setAttribute("aria-haspopup", "dialog");
     link.after(trigger);
     entry.trigger = trigger;
+    const previousPopup = link.getAttribute("aria-haspopup");
+    const openFromLink = (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      event.preventDefault();
+      // Discourse's delegated attachment handler can still open the old viewer.
+      event.stopPropagation();
+      openViewer({ ...entry, trigger: link });
+    };
+    link.setAttribute("aria-haspopup", "dialog");
+    link.addEventListener("click", openFromLink);
+    entry.cleanup = () => {
+      trigger.remove();
+      link.removeEventListener("click", openFromLink);
+      if (previousPopup === null) {
+        link.removeAttribute("aria-haspopup");
+      } else {
+        link.setAttribute("aria-haspopup", previousPopup);
+      }
+    };
     if (!entries.get(key)?.trigger.isConnected) {
       entries.set(key, entry);
     }
@@ -142,7 +170,7 @@ export function decoratePdfAttachments(cooked, options) {
   }
   return () => {
     for (const entry of buttons) {
-      entry.trigger.remove();
+      entry.cleanup();
       if (entries.get(entry.key) === entry) {
         entries.delete(entry.key);
       }

@@ -1,6 +1,6 @@
 # Wiblio PDF Viewer
 
-Die Discourse-Theme-Komponente ergänzt PDF-Anhänge in Beiträgen um **PDF öffnen**. Die Vollbildansicht bietet Suche, Zoom, Seitenminiaturen und einen Link zur aktuellen Seite. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen sie. Beim Öffnen aus einem Beitrag bleiben Scrollposition und Fokus erhalten.
+Ein Klick auf den Dateinamen oder **PDF öffnen** öffnet den Wiblio PDF Viewer. Die Vollbildansicht bietet Suche, Zoom, Seitenminiaturen und einen Link zur aktuellen Seite. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen sie. Beim Öffnen aus einem Beitrag bleiben Scrollposition und Fokus erhalten.
 
 Die Komponente ruft die PDF-Datei über den vorhandenen Anhangslink im Browser ab. Private Uploads nutzen die bestehende Discourse-Sitzung. Ein Download bleibt auch bei einem Ladefehler verfügbar. Fremde Hosts müssen den Browserzugriff per CORS erlauben.
 

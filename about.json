@@ -2,7 +2,7 @@
   "name": "Wiblio PDF Viewer",
   "component": true,
   "authors": "enstef",
-  "theme_version": "1.0.0",
+  "theme_version": "1.0.1",
   "assets": {
     "pdf_reader": "assets/pdf-reader.js",
     "pdf_worker": "assets/pdf-worker.js"
