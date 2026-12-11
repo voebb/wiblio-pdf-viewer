@@ -82,6 +82,15 @@ RSpec.describe "Wiblio PDF short upload navigation" do
     expect(response.location).to be_nil
   end
 
+  it "does not disclose an unlisted topic through a PDF upload" do
+    reference_pdf_in(Fabricate(:topic, visible: false))
+
+    get upload.short_path, headers: navigation
+
+    expect(response).to have_http_status(:ok)
+    expect(response.location).to be_nil
+  end
+
   it "respects the anonymous download restriction" do
     reference_pdf_in
     delete "/session/#{user.username}.json"

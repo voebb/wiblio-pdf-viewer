@@ -52,7 +52,9 @@ module WiblioPdfViewer
       ids = upload.upload_references.where(target_type: "Post").select(:target_id)
       base = URI.parse("#{Discourse.base_url}/")
       Post.where(id: ids).includes(:topic).find_each do |post|
-        next unless post.topic && !post.topic.trashed? && guardian.can_see?(post)
+        topic = post.topic
+        next unless topic && !topic.trashed? && guardian.can_discover_topic?(topic) &&
+          guardian.can_see?(post)
 
         address =
           Nokogiri::HTML.fragment(post.cooked).css(PDF_LINKS).lazy.filter_map do |link|
