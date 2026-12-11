@@ -1,0 +1,14 @@
+{
+  "name": "wiblio-pdf-viewer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:assets": "node vendor/build.mjs",
+    "test": "node --test test/viewer.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "pdfjs-dist": "6.5.438",
+    "playwright": "1.59.1"
+  }
+}

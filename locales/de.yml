@@ -1,0 +1,19 @@
+de:
+  open: PDF öffnen
+  back: Zurück zum Beitrag
+  download: Herunterladen
+  pages: Seitenübersicht
+  page: Seite
+  total: von
+  zoom_in: Vergrößern
+  zoom_out: Verkleinern
+  fit: Seitenbreite
+  search: Text im PDF suchen
+  previous_match: Vorheriger Treffer
+  next_match: Nächster Treffer
+  no_match: Keine Treffer
+  loading: PDF wird geladen …
+  failed: Dieses PDF lässt sich hier gerade nicht anzeigen. Du kannst es über den Download öffnen.
+  copy: Link zur Seite kopieren
+  copied: Link kopiert
+  copy_failed: Der Link konnte nicht kopiert werden.

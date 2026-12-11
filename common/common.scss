@@ -1,0 +1,166 @@
+.wiblio-pdf-trigger {
+  margin-inline-start: 0.5rem;
+}
+
+html.wiblio-pdf-open {
+  overflow: hidden;
+}
+
+.wiblio-pdf-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  color: var(--primary, #1d2730);
+  background: var(--secondary, #fff);
+  overflow: hidden;
+}
+
+.wiblio-pdf-dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.wiblio-pdf-header,
+.wiblio-pdf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem max(0.75rem, env(safe-area-inset-right)) 0.5rem
+    max(0.75rem, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--primary-low, #d6dde4);
+}
+
+.wiblio-pdf-header {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.wiblio-pdf-header h1 {
+  min-width: 0;
+  flex: 1 1 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  margin: 0;
+}
+
+.wiblio-pdf-header a,
+.wiblio-pdf-dialog button {
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0.55rem;
+}
+
+.wiblio-pdf-dialog button {
+  border: 1px solid var(--primary-low, #d6dde4);
+  background: var(--secondary, #fff);
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+
+.wiblio-pdf-dialog .wiblio-pdf-back {
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.wiblio-pdf-dialog :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.wiblio-pdf-toolbar[hidden],
+.wiblio-pdf-thumbnails[hidden],
+.wiblio-pdf-status:empty {
+  display: none;
+}
+
+.wiblio-pdf-toolbar input {
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 2.75rem;
+  font-size: 1rem;
+}
+
+.wiblio-pdf-toolbar input[type="number"] {
+  width: 4.5rem;
+}
+
+.wiblio-pdf-search {
+  display: flex;
+  flex: 1 1 15rem;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0;
+}
+
+.wiblio-pdf-search input {
+  min-width: 0;
+  flex: 1;
+}
+
+.wiblio-pdf-status {
+  padding: 0.4rem 0.75rem;
+  margin: 0;
+}
+
+.wiblio-pdf-workspace {
+  grid-row: 4;
+  position: relative;
+  background: var(--primary-very-low, #e8edf0);
+}
+
+.wiblio-pdf-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.wiblio-pdf-thumbnails {
+  position: absolute;
+  z-index: 1;
+  width: min(9rem, 42vw);
+  inset: 0 auto 0 0;
+  background: var(--secondary, #fff);
+  border-inline-end: 1px solid var(--primary-low, #d6dde4);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem;
+}
+
+.wiblio-pdf-thumbnails button {
+  flex-direction: column-reverse;
+  gap: 0.25rem;
+  width: 100%;
+  margin-block-end: 0.4rem;
+}
+
+.wiblio-pdf-thumbnails button[aria-current] {
+  border-color: currentColor;
+  font-weight: 650;
+}
+
+@media (max-width: 480px) {
+  .wiblio-pdf-header h1 {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .wiblio-pdf-header a {
+    margin-inline-start: auto;
+  }
+}

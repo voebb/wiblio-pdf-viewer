@@ -1,0 +1,245 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { after, before, test } from "node:test";
+import { chromium } from "playwright";
+
+let server;
+let browser;
+let origin;
+const modulePath = "/javascripts/discourse/lib/wiblio-pdf-viewer.js";
+function makePdf(scanned = false) {
+  const content = scanned
+    ? "q 280 0 0 280 140 180 cm /Scan Do Q"
+    : "BT /F1 24 Tf 80 500 Td (Dokument Wiblio) Tj ET";
+  const resources = scanned
+    ? "/XObject << /Scan 5 0 R >>"
+    : "/Font << /F1 5 0 R >>";
+  // One 8-pixel black row. Group 4 horizontal mode, white run 0, black run 8.
+  const fax = Buffer.from([0x26, 0xa2, 0x80]);
+  const image = `<< /Type /XObject /Subtype /Image /Width 8 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 8 /Rows 1 >> /Length ${fax.length} >>\nstream\n${fax.toString("latin1")}\nendstream`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 560 700] /Resources << ${resources} >> /Contents 4 0 R >>`,
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    scanned ? image : "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = objects.map((object, index) => {
+    const offset = body.length;
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  return Buffer.from(
+    `${body}xref\n0 6\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`,
+    "latin1",
+  );
+}
+const html = `<!doctype html><meta name="viewport" content="width=device-width"><style>body{min-height:3200px}article{margin-top:1100px}</style><link rel="stylesheet" href="/common/common.scss"><article id="post_2"><div class="cooked"><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a> <a class="attachment" href="/uploads/short-url/file.odt">Info.odt</a></div></article><script type="module">
+import { decoratePdfAttachments } from '${modulePath}';
+const params = new URLSearchParams(location.search);
+const original = document.querySelector('.cooked');
+const detached = document.implementation.createHTMLDocument('detached');
+detached.body.innerHTML = original.outerHTML;
+const cooked = params.has('detached') ? detached.querySelector('.cooked') : original;
+if (params.has('scan')) {
+  cooked.querySelector('a').href = '/uploads/short-url/scan.pdf';
+}
+if (params.has('denied')) {
+  cooked.querySelector('a').href = '/secure-uploads/original/denied.pdf';
+}
+if (params.has('more')) {
+  cooked.insertAdjacentHTML('afterbegin', '<a class="attachment" href="/uploads/short-url/another.pdf">Another.pdf</a>');
+}
+const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/assets/pdf-reader.js', workerUrl: '/assets/pdf-worker.js', translate: (key) => ({ open: 'PDF öffnen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
+window.decorate = () => decoratePdfAttachments(cooked, options);
+window.decorate();
+if (original !== cooked) { original.replaceWith(cooked); }
+</script>`;
+
+before(async () => {
+  const pdf = await (process.env.WIBLIO_TEST_PDF
+    ? readFile(process.env.WIBLIO_TEST_PDF)
+    : makePdf());
+  server = createServer(async (req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    if (
+      path === "/uploads/short-url/test.pdf" ||
+      path === "/uploads/short-url/scan.pdf"
+    ) {
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="Handbuch.pdf"',
+      });
+      res.end(path.endsWith("scan.pdf") ? makePdf(true) : pdf);
+    } else if (path === "/secure-uploads/original/denied.pdf") {
+      res.writeHead(403).end();
+    } else if (path.startsWith("/t/")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(html);
+    } else if (
+      path === modulePath ||
+      path.startsWith("/assets/") ||
+      path === "/common/common.scss"
+    ) {
+      try {
+        const body = await readFile(new URL(`..${path}`, import.meta.url));
+        const type = /\.(css|scss)$/.test(path)
+          ? "text/css"
+          : "text/javascript";
+        res.writeHead(200, { "Content-Type": type });
+        res.end(body);
+      } catch {
+        res.writeHead(404).end();
+      }
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch({
+    executablePath: process.env.WIBLIO_CHROME,
+    args: ["--no-sandbox"],
+  });
+});
+
+after(async () => {
+  await browser?.close();
+  await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
+});
+
+async function openTopic(t, suffix = "") {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  await page.goto(`${origin}/t/beispiel/57/2${suffix}`);
+  return page;
+}
+
+const openButton = (page) => page.getByRole("button", { name: /PDF öffnen/ });
+const viewer = (page) => page.getByRole("dialog");
+
+async function openReader(page) {
+  await openButton(page).click({ timeout: 3000 });
+  await viewer(page).waitFor({ state: "visible", timeout: 3000 });
+}
+
+test("decorates an existing PDF once and preserves its original download", async (t) => {
+  const page = await openTopic(t);
+  await openButton(page).waitFor({ timeout: 2500 });
+  assert.equal(
+    await page.locator('script[src="/assets/pdf-reader.js"]').count(),
+    0,
+  );
+  await page.evaluate(() => window.decorate());
+  assert.equal(await openButton(page).count(), 1);
+  assert.equal(
+    await page.getByRole("link", { name: "Handbuch.pdf" }).getAttribute("href"),
+    "/uploads/short-url/test.pdf",
+  );
+});
+
+test("renders an actual PDF and returns to the opening button with browser back", async (t) => {
+  const page = await openTopic(t);
+  await openReader(page);
+  const canvas = viewer(page).locator(".page canvas").first();
+  await canvas.waitFor({ timeout: 12000 });
+  assert.ok(await canvas.evaluate((el) => el.width > 100));
+  assert.match(new URL(page.url()).hash, /^#wiblio-pdf-2-[a-f0-9]+$/);
+  await page.goBack();
+  await viewer(page).waitFor({ state: "hidden" });
+  assert.equal(
+    await page.evaluate(() => document.activeElement.textContent),
+    "PDF öffnen",
+  );
+  assert.equal(new URL(page.url()).pathname, "/t/beispiel/57/2");
+});
+
+test("Esc and the visible return control restore the scroll position", async (t) => {
+  const page = await openTopic(t);
+  await openButton(page).waitFor({ timeout: 2500 });
+  await page.evaluate(() => window.scrollTo(0, 932));
+  await openReader(page);
+  await page.keyboard.press("Escape");
+  await viewer(page).waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => window.scrollY), 932);
+  await openReader(page);
+  await page.getByRole("button", { name: /Zurück zum Beitrag/ }).click();
+  await viewer(page).waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => window.scrollY), 932);
+});
+
+test("a direct PDF link opens the correct attachment and returns to its post", async (t) => {
+  const original = await openTopic(t);
+  await openReader(original);
+  const hash = new URL(original.url()).hash;
+  const page = await openTopic(t, `?more=1${hash}`);
+  await viewer(page)
+    .getByRole("heading", { name: "Handbuch.pdf" })
+    .waitFor({ timeout: 2500 });
+  await page.getByRole("button", { name: /Zurück zum Beitrag/ }).click();
+  await viewer(page).waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "");
+  assert.equal(new URL(page.url()).pathname, "/t/beispiel/57/2");
+});
+
+test("searches the PDF text and keeps the return control available while scrolling and zooming", async (t) => {
+  const page = await openTopic(t);
+  await openReader(page);
+  const search = viewer(page).getByRole("searchbox", { name: "search" });
+  await search.fill("Wiblio");
+  await search.press("Enter");
+  await viewer(page)
+    .getByText("1/1", { exact: true })
+    .waitFor({ timeout: 6000 });
+  await viewer(page).getByRole("button", { name: "zoom_in" }).click();
+  await viewer(page)
+    .locator(".wiblio-pdf-scroll")
+    .evaluate((scroller) => scroller.scrollTo(0, 500));
+  const back = viewer(page).getByRole("button", { name: "Zurück zum Beitrag" });
+  assert.ok((await back.boundingBox()).y < 32);
+  await search.focus();
+  await search.press("Escape");
+  await viewer(page).waitFor({ state: "hidden" });
+});
+
+test("renders a black sample from a CCITT scanned PDF", async (t) => {
+  const page = await openTopic(t, "?scan=1");
+  await openReader(page);
+  const canvas = viewer(page).locator(".page canvas").first();
+  await canvas.waitFor({ timeout: 6000 });
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector(".page canvas");
+    return (
+      canvas &&
+      canvas
+        .getContext("2d")
+        .getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[0] < 16
+    );
+  });
+});
+
+test("a denied attachment stays denied and the return and original download remain available", async (t) => {
+  const page = await openTopic(t, "?denied=1");
+  await openReader(page);
+  await viewer(page)
+    .getByText("PDF nicht verfügbar")
+    .waitFor({ timeout: 6000 });
+  assert.equal(
+    await viewer(page)
+      .getByRole("link", { name: "Herunterladen" })
+      .getAttribute("href"),
+    `${origin}/secure-uploads/original/denied.pdf`,
+  );
+  await viewer(page)
+    .getByRole("button", { name: "Zurück zum Beitrag" })
+    .click();
+  await viewer(page).waitFor({ state: "hidden" });
+});
+
+test("resolves relative attachment links while Discourse decorates a detached post", async (t) => {
+  const page = await openTopic(t, "?detached=1");
+  await openReader(page);
+  await viewer(page).locator(".page canvas").first().waitFor({ timeout: 6000 });
+});
