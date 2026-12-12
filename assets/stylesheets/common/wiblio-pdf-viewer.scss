@@ -1,3 +1,7 @@
+.wiblio-pdf-reader {
+  --wiblio-pdf-control-height: 2.75rem;
+}
+
 html.wiblio-pdf-open {
   overflow: hidden;
 }
@@ -54,7 +58,7 @@ html.wiblio-pdf-open {
   box-sizing: border-box;
   color: inherit;
   font: inherit;
-  min-height: 2.75rem;
+  min-block-size: var(--wiblio-pdf-control-height);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -93,20 +97,44 @@ html.wiblio-pdf-open {
   display: none;
 }
 
-.wiblio-pdf-toolbar input {
+.wiblio-pdf-header > :is(a, button),
+.wiblio-pdf-toolbar :is(button, input) {
   box-sizing: border-box;
+  block-size: var(--wiblio-pdf-control-height);
+  min-block-size: var(--wiblio-pdf-control-height);
+}
+
+.wiblio-pdf-toolbar button {
+  min-inline-size: var(--wiblio-pdf-control-height);
+}
+
+.wiblio-pdf-toolbar input {
   margin: 0;
-  min-height: 2.75rem;
   font-size: 1rem;
 }
 
-.wiblio-pdf-toolbar input[type="number"] {
-  width: 4.5rem;
+.wiblio-pdf-toolbar-group,
+.wiblio-pdf-page-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.wiblio-pdf-page-label input {
+  appearance: textfield;
+  inline-size: 3.5rem;
+}
+
+.wiblio-pdf-page-label input::-webkit-inner-spin-button,
+.wiblio-pdf-page-label input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 .wiblio-pdf-search {
   display: flex;
-  flex: 1 1 15rem;
+  flex: 1 1 12rem;
+  min-inline-size: 0;
   gap: 0.35rem;
   align-items: center;
   margin: 0;
@@ -276,6 +304,7 @@ html.wiblio-pdf-open {
 }
 
 .wiblio-pdf-inline {
+  --wiblio-pdf-control-height: 2.25rem;
   box-sizing: border-box;
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
@@ -308,31 +337,8 @@ html.wiblio-pdf-open {
   font-weight: 600;
 }
 
-.wiblio-pdf-inline .wiblio-pdf-header > :is(a, button),
-.wiblio-pdf-inline .wiblio-pdf-toolbar :is(button, input) {
-  min-block-size: 2.25rem;
-}
-
-.wiblio-pdf-inline .wiblio-pdf-header button,
-.wiblio-pdf-inline .wiblio-pdf-toolbar button {
-  min-inline-size: 2.25rem;
-}
-
-.wiblio-pdf-page-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.wiblio-pdf-inline .wiblio-pdf-toolbar input[type="number"] {
-  appearance: textfield;
-  inline-size: 3.5rem;
-}
-
-.wiblio-pdf-inline input::-webkit-inner-spin-button,
-.wiblio-pdf-inline input::-webkit-outer-spin-button {
-  appearance: none;
-  margin: 0;
+.wiblio-pdf-inline .wiblio-pdf-header button {
+  min-inline-size: var(--wiblio-pdf-control-height);
 }
 
 .wiblio-pdf-inline .wiblio-pdf-workspace {

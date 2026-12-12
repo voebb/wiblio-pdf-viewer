@@ -253,6 +253,36 @@ for (const width of [390, 900]) {
     await fullscreenPage.waitFor({ timeout: 6000 });
     assert.equal(await fullscreenPage.inputValue(), "3");
     assert.equal(await dialog.getByRole("searchbox").count(), 1);
+    assert.ok(await dialog.getByText("Seite:", { exact: true }).isVisible());
+    assert.equal(await dialog.getByText(/^von \d+$/).count(), 0);
+    const fullscreenOverview = dialog.getByRole("button", { name: "Seitenübersicht" });
+    assert.equal(await fullscreenOverview.innerText(), "▦");
+    await dialog.getByRole("button", { name: "Nächste Seite" }).click();
+    assert.equal(await fullscreenPage.inputValue(), "4");
+    await dialog.getByRole("button", { name: "Vorherige Seite" }).click();
+    assert.equal(await fullscreenPage.inputValue(), "3");
+    await fullscreenPage.fill("8");
+    await fullscreenPage.press("Enter");
+    assert.equal(await fullscreenPage.inputValue(), "8");
+    assert.ok(await dialog.getByRole("button", { name: "Nächste Seite" }).isDisabled());
+
+    const toolbar = dialog.locator(".wiblio-pdf-toolbar");
+    const toolbarControls = await toolbar.locator("button, input").evaluateAll(
+      (controls) => controls.map((control) => {
+        const { height, top } = control.getBoundingClientRect();
+        return { height, top };
+      }),
+    );
+    const headerHeights = await dialog
+      .locator(".wiblio-pdf-header :is(button, a)")
+      .evaluateAll((controls) => controls.map((control) => control.getBoundingClientRect().height));
+    assert.ok(toolbarControls[0].height > 0);
+    assert.ok([...headerHeights, ...toolbarControls.map(({ height }) => height)]
+      .every((height) => Math.abs(height - toolbarControls[0].height) < 1));
+    if (width === 900) {
+      assert.ok(toolbarControls.every(({ top }) => Math.abs(top - toolbarControls[0].top) < 1));
+    }
+
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     assert.ok(await fullscreen.evaluate((button) => document.activeElement === button));

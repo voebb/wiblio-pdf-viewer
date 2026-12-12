@@ -564,9 +564,9 @@ async function loadReader(
   }
 
   const thumbButtons = [];
-  const overviewButton = inline ? iconButton : compactButton;
-  const pageButton = overviewButton(
-    toolbar,
+  const navigation = element("div", toolbar, { class: "wiblio-pdf-toolbar-group" });
+  const pageButton = iconButton(
+    navigation,
     text("pages"),
     () => {
       thumbnails.hidden = !thumbnails.hidden;
@@ -611,17 +611,17 @@ async function loadReader(
     entry.icon("table-cells"),
   );
   pageButton.setAttribute("aria-expanded", "false");
-  const updatePageNavigation = addPageNavigation(toolbar, entry, viewer, {
-    inline,
+  const updatePageNavigation = addPageNavigation(navigation, entry, viewer, {
     pageCount: pdf.numPages,
     initialPage: Math.min(page, pdf.numPages),
   });
   const pageWidthZoom = "page-width";
   if (!inline) {
-    button(toolbar, text("zoom_out"), () => viewer.decreaseScale(), "−");
-    button(toolbar, text("zoom_in"), () => viewer.increaseScale(), "+");
+    const zoom = element("div", toolbar, { class: "wiblio-pdf-toolbar-group" });
+    button(zoom, text("zoom_out"), () => viewer.decreaseScale(), "−");
+    button(zoom, text("zoom_in"), () => viewer.increaseScale(), "+");
     const resetZoom = compactButton(
-      toolbar,
+      zoom,
       text("reset_zoom"),
       () => {
         viewer.currentScaleValue = pageWidthZoom;
@@ -697,28 +697,41 @@ async function loadReader(
   };
 }
 
-function addPageNavigation(toolbar, entry, viewer, { inline, pageCount, initialPage }) {
+function addPageNavigation(
+  group,
+  entry,
+  viewer,
+  { pageCount, initialPage },
+) {
   const text = entry.translate;
-  let previous;
-  let next;
-  let field = toolbar;
-  if (inline) {
-    previous = iconButton(
-      toolbar,
-      text("previous_page"),
-      () => viewer.previousPage(),
-      entry.icon("chevron-left"),
-    );
-    field = element("label", toolbar, { class: "wiblio-pdf-page-label" });
-    field.append(`${text("page")}:`);
-  }
+  const previous = iconButton(
+    group,
+    text("previous_page"),
+    () => viewer.previousPage(),
+    entry.icon("chevron-left"),
+  );
 
-  const input = element("input", field, {
+  const label = element("label", group, { class: "wiblio-pdf-page-label" });
+  label.append(`${text("page")}:`);
+  const input = element("input", label, {
     type: "number",
     min: "1",
     max: pageCount,
     "aria-label": text("page"),
   });
+
+  const next = iconButton(
+    group,
+    text("next_page"),
+    () => viewer.nextPage(),
+    entry.icon("chevron-right"),
+  );
+
+  function update(page) {
+    input.value = String(page);
+    previous.disabled = page <= 1;
+    next.disabled = page >= pageCount;
+  }
 
   function goToPage() {
     viewer.currentPageNumber = Math.max(
@@ -729,30 +742,12 @@ function addPageNavigation(toolbar, entry, viewer, { inline, pageCount, initialP
   }
 
   input.addEventListener("change", goToPage);
-  if (inline) {
-    next = iconButton(
-      toolbar,
-      text("next_page"),
-      () => viewer.nextPage(),
-      entry.icon("chevron-right"),
-    );
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        goToPage();
-      }
-    });
-  } else {
-    element("span", toolbar).textContent = `${text("total")} ${pageCount}`;
-  }
-
-  function update(page) {
-    input.value = String(page);
-    if (inline) {
-      previous.disabled = page <= 1;
-      next.disabled = page >= pageCount;
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      goToPage();
     }
-  }
+  });
 
   update(initialPage);
   return update;

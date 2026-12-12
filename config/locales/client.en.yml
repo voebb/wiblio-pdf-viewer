@@ -9,7 +9,6 @@ en:
       page: Page
       previous_page: Previous page
       next_page: Next page
-      total: of
       zoom_in: Zoom in
       zoom_out: Zoom out
       reset_zoom: Reset
