@@ -9,7 +9,7 @@ en:
       total: of
       zoom_in: Zoom in
       zoom_out: Zoom out
-      fit: Fit width
+      reset_zoom: Reset
       search: Find in PDF
       previous_match: Previous match
       next_match: Next match

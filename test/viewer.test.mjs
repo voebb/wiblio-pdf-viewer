@@ -55,7 +55,7 @@ if (params.has('denied')) {
 if (params.has('more')) {
   cooked.insertAdjacentHTML('afterbegin', '<a class="attachment" href="/uploads/short-url/another.pdf">Another.pdf</a>');
 }
-const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/public/javascripts/pdf-reader.js', workerUrl: '/public/javascripts/pdf-worker.js', translate: (key) => ({ native_viewer: 'Im Browser öffnen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
+const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/public/javascripts/pdf-reader.js', workerUrl: '/public/javascripts/pdf-worker.js', translate: (key) => ({ native_viewer: 'Im Browser öffnen', pages: 'Seitenübersicht', reset_zoom: 'Zurücksetzen', fit: 'Seitenbreite', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
 window.decorate = () => decoratePdfAttachments(cooked, options);
 window.decorate();
 window.legacyAttachmentClicks = 0;
@@ -302,4 +302,99 @@ test("opens the Wiblio viewer from the icon already present in a PDF preview", a
   await viewer(page)
     .getByRole("heading", { name: "Handbuch.pdf" })
     .waitFor({ timeout: 2500 });
+});
+
+test("reset is disabled at page width and becomes available for manual zoom", async (t) => {
+  const page = await openTopic(t);
+  await openReader(page);
+  const reader = viewer(page);
+  const reset = reader.getByRole("button", {
+    name: "Zurücksetzen",
+    exact: true,
+  });
+  await reset.waitFor({ timeout: 2500 });
+  assert.ok(await reset.isDisabled());
+  const sheet = reader.locator(".pdfViewer > .page").first();
+  const initialWidth = (await sheet.boundingBox()).width;
+
+  await reader.getByRole("button", { name: "zoom_in" }).click();
+  assert.ok(await reset.isEnabled());
+  assert.ok((await sheet.boundingBox()).width > initialWidth);
+  await reset.click();
+  assert.ok(await reset.isDisabled());
+  assert.ok(Math.abs((await sheet.boundingBox()).width - initialWidth) <= 1);
+
+  await reader.getByRole("button", { name: "zoom_out" }).click();
+  assert.ok(await reset.isEnabled());
+  await reset.click();
+  assert.ok(await reset.isDisabled());
+});
+
+test("page width follows the sidebar while manual zoom waits for reset", async (t) => {
+  const page = await openTopic(t);
+  await openReader(page);
+  const reader = viewer(page);
+  await reader
+    .locator(".pdfViewer > .page canvas")
+    .first()
+    .waitFor({ timeout: 6000 });
+  const sidebar = reader.getByRole("navigation", { name: "Seitenübersicht" });
+  const toggle = reader.getByRole("button", { name: "Seitenübersicht" });
+  const sheet = reader.locator(".pdfViewer > .page").first();
+  const full = await sheet.boundingBox();
+
+  await toggle.click();
+  await sidebar.waitFor({ timeout: 2500 });
+  await page.waitForFunction(
+    (initialWidth) => {
+      const pdf = document
+        .querySelector(".wiblio-pdf-dialog .pdfViewer > .page")
+        .getBoundingClientRect();
+      const side = document
+        .querySelector(".wiblio-pdf-thumbnails")
+        .getBoundingClientRect();
+      const viewport = document
+        .querySelector(".wiblio-pdf-scroll")
+        .getBoundingClientRect();
+      return (
+        pdf.width < initialWidth - 10 &&
+        pdf.left >= side.right - 1 &&
+        pdf.right <= viewport.right + 1
+      );
+    },
+    full.width,
+    { timeout: 2500 },
+  );
+  const fitted = (await sheet.boundingBox()).width;
+  await page.setViewportSize({ width: 650, height: 844 });
+  await page.waitForFunction(
+    (width) =>
+      document.querySelector(".pdfViewer > .page").getBoundingClientRect()
+        .width >
+      width + 100,
+    fitted,
+    { timeout: 2500 },
+  );
+
+  const reset = reader.getByRole("button", {
+    name: "Zurücksetzen",
+    exact: true,
+  });
+  assert.ok(await reset.isDisabled());
+  await reader.getByRole("button", { name: "zoom_in" }).click();
+  const manual = (await sheet.boundingBox()).width;
+  await toggle.click();
+  await sidebar.waitFor({ state: "hidden" });
+  assert.equal((await sheet.boundingBox()).width, manual);
+  assert.ok(await reset.isEnabled());
+  await toggle.click();
+  await reset.click();
+  assert.ok(await reset.isDisabled());
+  const area = await reader.locator(".wiblio-pdf-scroll").boundingBox();
+  const fit = await sheet.boundingBox();
+  assert.ok(
+    fit.x >=
+      (await sidebar.boundingBox()).x + (await sidebar.boundingBox()).width - 1,
+  );
+  assert.ok(fit.x + fit.width <= area.x + area.width + 1);
 });

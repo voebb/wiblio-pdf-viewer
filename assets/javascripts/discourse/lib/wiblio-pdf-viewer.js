@@ -449,7 +449,26 @@ async function loadReader(
   element("span", toolbar).textContent = `${text("total")} ${pdf.numPages}`;
   button(toolbar, text("zoom_out"), () => viewer.decreaseScale(), "−");
   button(toolbar, text("zoom_in"), () => viewer.increaseScale(), "+");
-  button(toolbar, text("fit"), () => (viewer.currentScaleValue = "page-width"));
+  const pageWidthZoom = "page-width";
+  const resetZoom = button(toolbar, text("reset_zoom"), () => {
+    viewer.currentScaleValue = pageWidthZoom;
+  });
+  resetZoom.disabled = true;
+  eventBus.on("scalechanging", () => {
+    resetZoom.disabled = viewer.currentScaleValue === pageWidthZoom;
+  });
+
+  let availableWidth = container.clientWidth;
+  const fitObserver = new ResizeObserver(() => {
+    const width = container.clientWidth;
+    if (width !== availableWidth) {
+      availableWidth = width;
+      if (viewer.currentScaleValue === pageWidthZoom) {
+        viewer.currentScaleValue = pageWidthZoom;
+      }
+    }
+  });
+  fitObserver.observe(container);
   const search = element("form", toolbar, {
     class: "wiblio-pdf-search",
     role: "search",
@@ -514,7 +533,7 @@ async function loadReader(
           : "";
   });
   eventBus.on("pagesinit", () => {
-    viewer.currentScaleValue = "page-width";
+    viewer.currentScaleValue = pageWidthZoom;
     viewer.currentPageNumber = Math.min(page, pdf.numPages);
     status.textContent = "";
     toolbar.hidden = false;
@@ -555,6 +574,7 @@ async function loadReader(
   return () => {
     abort.disconnect();
     observer.disconnect();
+    fitObserver.disconnect();
     viewer.setDocument(null);
     loading.destroy().catch(() => {});
   };
