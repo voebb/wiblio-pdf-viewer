@@ -38,3 +38,4 @@ jobs:
     uses: discourse/.github/.github/workflows/discourse-plugin.yml@v1
     with:
       core_ref: ${{ needs.target.outputs.core_ref }}
+      skip_linting: true # The plugin has no standalone Gemfile.
