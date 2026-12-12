@@ -49,6 +49,9 @@ const original = document.querySelector('.cooked');
 const detached = document.implementation.createHTMLDocument('detached');
 detached.body.innerHTML = original.outerHTML;
 const cooked = params.has('detached') ? detached.querySelector('.cooked') : original;
+if (params.has('standalone')) {
+  cooked.innerHTML = '<p><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a></p>';
+}
 if (params.has('onebox')) {
   cooked.innerHTML = '<aside class="onebox pdf"><a href="/uploads/short-url/test.pdf"><span class="pdf-onebox-logo">PDF</span></a><h3><a href="/uploads/short-url/test.pdf">Handbuch.pdf</a></h3></aside>';
 }
@@ -73,10 +76,10 @@ const options = {
     const icon = document.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
     icon.dataset.icon = name;
-    icon.textContent = ({ 'arrow-rotate-left': '↺', 'table-cells': '▦', link: '🔗' })[name];
+    icon.textContent = ({ 'arrow-rotate-left': '↺', 'table-cells': '▦', expand: '⛶', download: '↓', link: '🔗' })[name];
     return icon;
   },
-  translate: (key, values) => ({ native_viewer: 'Im Browser öffnen', pages: 'Seitenübersicht', page: 'Seite', reset_zoom: 'Zurücksetzen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar', copy_page: 'Link zu Seite ' + values?.page + ' kopieren', copied: 'Link kopiert' })[key] || key
+  translate: (key, values) => ({ native_viewer: 'Im Browser öffnen', pages: 'Seitenübersicht', fullscreen: 'Vollbild', page: 'Seite', reset_zoom: 'Zurücksetzen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar', copy_page: 'Link zu Seite ' + values?.page + ' kopieren', copied: 'Link kopiert' })[key] || key
 };
 window.decorate = () => decoratePdfAttachments(cooked, options);
 window.decorate();
@@ -185,45 +188,68 @@ test("the original attachment link is the sole entry point and retains its URL",
   );
 });
 
-test("renders a lazy first-page preview inside the original PDF link", async (t) => {
-  const page = await openTopic(t, "?scan=1&detached=1");
-  const file = fileLink(page);
-  await file.waitFor({ timeout: 2500 });
-  assert.equal(await page.locator('script[src="/public/javascripts/pdf-reader.js"]').count(), 0);
+for (const width of [390, 900]) {
+  test("embeds a full-width PDF reader with a page overview at " + width + "px", async (t) => {
+    const page = await openTopic(t, "?multi=1&standalone=1&detached=1", width);
+    const file = fileLink(page);
+    await file.waitFor({ timeout: 2500 });
+    assert.equal(
+      await page.locator('script[src="/public/javascripts/pdf-reader.js"]').count(),
+      0,
+    );
 
-  await file.scrollIntoViewIfNeeded();
-  const preview = file.locator("canvas.wiblio-pdf-post-preview");
-  await preview.waitFor({ timeout: 6000 });
-  assert.ok(await preview.evaluate((canvas) => {
-    const pixel = canvas.getContext("2d").getImageData(
-      Math.floor(canvas.width / 2),
-      Math.floor(canvas.height / 2),
-      1,
-      1,
-    ).data;
-    return pixel[0] < 16 && pixel[3] === 255;
-  }));
-  assert.ok((await preview.boundingBox()).height <= 164);
-  assert.equal(await file.count(), 1);
-  assert.equal(await page.locator(".cooked a").count(), 2);
+    await file.scrollIntoViewIfNeeded();
+    const inline = page.getByRole("region", { name: "Handbuch.pdf" });
+    await inline.locator(".pdfViewer canvas").first().waitFor({ timeout: 6000 });
+    const [frame, post] = await Promise.all([
+      inline.boundingBox(),
+      page.locator(".cooked").boundingBox(),
+    ]);
+    assert.ok(Math.abs(frame.width - post.width) <= 1);
+    assert.ok(frame.height < 630);
+    assert.equal(await file.isVisible(), false);
+    assert.equal(await inline.getByRole("searchbox").count(), 0);
+    for (const name of ["zoom_in", "zoom_out", "Zurücksetzen"]) {
+      assert.equal(await inline.getByRole("button", { name, exact: true }).count(), 0);
+    }
 
-  await preview.click();
-  await viewer(page).getByRole("heading", { name: "Handbuch.pdf" }).waitFor();
-  await page.keyboard.press("Escape");
-  await viewer(page).waitFor({ state: "hidden" });
-  assert.ok(await file.evaluate((link) => document.activeElement === link));
-});
+    const toggle = inline.getByRole("button", { name: "Seitenübersicht" });
+    const overview = inline.getByRole("navigation", { name: "Seitenübersicht" });
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await overview.isVisible(), false);
+    await toggle.click();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    assert.ok(await overview.isVisible());
+    assert.equal(await overview.evaluate((nav) => getComputedStyle(nav).display),
+      width === 390 ? "flex" : "block");
+    await toggle.click();
+    assert.equal(await overview.isVisible(), false);
+    await toggle.click();
+    await overview.getByRole("button", { name: "Seite 3", exact: true }).click();
+    const inlinePage = inline.getByRole("spinbutton", { name: "Seite" });
+    assert.equal(await inlinePage.inputValue(), "3");
 
-test("replaces the onebox PDF icon with a preview in its existing link", async (t) => {
+    const fullscreen = inline.getByRole("button", { name: "Vollbild" });
+    await fullscreen.click();
+    const dialog = viewer(page);
+    const fullscreenPage = dialog.getByRole("spinbutton", { name: "Seite" });
+    await fullscreenPage.waitFor({ timeout: 6000 });
+    assert.equal(await fullscreenPage.inputValue(), "3");
+    assert.equal(await dialog.getByRole("searchbox").count(), 1);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await fullscreen.evaluate((button) => document.activeElement === button));
+    assert.equal(await inlinePage.inputValue(), "3");
+  });
+}
+
+test("replaces a PDF onebox with the embedded reader", async (t) => {
   const page = await openTopic(t, "?onebox=1", 900);
   await fileLink(page).scrollIntoViewIfNeeded();
-  const box = page.locator("aside.onebox.pdf");
-  const preview = box.locator("a > canvas.wiblio-pdf-post-preview");
-  await preview.waitFor({ timeout: 6000 });
-  assert.equal(await box.locator("a").count(), 2);
-  assert.equal(await box.locator(".pdf-onebox-logo").isVisible(), false);
-  await preview.click();
-  await viewer(page).getByRole("heading", { name: "Handbuch.pdf" }).waitFor();
+  const inline = page.getByRole("region", { name: "Handbuch.pdf" });
+  await inline.locator(".pdfViewer canvas").first().waitFor({ timeout: 6000 });
+  assert.equal(await page.locator("aside.onebox.pdf").isVisible(), false);
+  assert.equal(await page.getByRole("region", { name: "Handbuch.pdf" }).count(), 1);
 });
 
 test("renders an actual PDF and restores focus to its link with browser back", async (t) => {
@@ -315,7 +341,8 @@ test("a denied attachment stays denied and the return and original download rema
   const response = page.waitForResponse("**/secure-uploads/original/denied.pdf");
   await fileLink(page).scrollIntoViewIfNeeded();
   assert.equal((await response).status(), 403);
-  assert.equal(await fileLink(page).locator("canvas").count(), 0);
+  await page.getByRole("region", { name: "Handbuch.pdf" }).waitFor({ state: "hidden" });
+  assert.ok(await fileLink(page).isVisible());
   await openReader(page);
   await viewer(page)
     .getByText("PDF nicht verfügbar")

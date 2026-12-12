@@ -12,7 +12,7 @@ const css = await build({
 });
 const styles = css.outputFiles[0].text.replaceAll(
   ":root",
-  ".wiblio-pdf-dialog",
+  ".wiblio-pdf-reader",
 );
 
 async function supportFiles(directory, types) {

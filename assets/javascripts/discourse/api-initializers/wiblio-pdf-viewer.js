@@ -12,7 +12,7 @@ export default apiInitializer((api) => {
   }
 
   const assetUrl = (file) =>
-    getURL(`/plugins/wiblio-pdf-viewer/javascripts/${file}.js?v=1.1.0`);
+    getURL(`/plugins/wiblio-pdf-viewer/javascripts/${file}.js?v=1.2.0`);
   api.decorateCookedElement(
     (element, helper) => {
       const post = helper?.model;

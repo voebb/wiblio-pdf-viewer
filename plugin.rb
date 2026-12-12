@@ -2,7 +2,7 @@
 
 # name: wiblio-pdf-viewer
 # about: Opens PDF attachments in the Wiblio viewer with navigation back to the post.
-# version: 1.1.0
+# version: 1.2.0
 # required_version: 2026.12.0-latest
 # authors: enstef
 

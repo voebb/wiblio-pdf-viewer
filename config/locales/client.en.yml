@@ -3,6 +3,7 @@ en:
     wiblio_pdf_viewer:
       native_viewer: Open in browser
       back: Back to post
+      fullscreen: Full screen
       download: Download
       pages: Page thumbnails
       page: Page

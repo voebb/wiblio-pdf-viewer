@@ -71,72 +71,6 @@ function loadPdfDocument(entry, options = {}) {
   });
 }
 
-function renderPageCanvas(page, canvas, scale) {
-  const viewport = page.getViewport({ scale });
-  canvas.width = Math.ceil(viewport.width);
-  canvas.height = Math.ceil(viewport.height);
-  return page.render({ canvas, viewport }).promise;
-}
-
-function observePostPreview(entry) {
-  const link = entry.trigger;
-  let loading;
-  let preview;
-  let disposed = false;
-
-  function releaseDocument() {
-    const task = loading;
-    loading = undefined;
-    task?.destroy().catch(() => {});
-  }
-
-  const observer = new IntersectionObserver(async (changes) => {
-    if (!changes.some((change) => change.isIntersecting)) {
-      return;
-    }
-    observer.disconnect();
-
-    try {
-      await loadReaderAsset(entry.libraryUrl);
-      if (disposed || !link.isConnected) {
-        return;
-      }
-
-      loading = loadPdfDocument(entry, {
-        disableAutoFetch: true,
-        disableStream: true,
-      });
-      const pdf = await loading.promise;
-      const firstPage = await pdf.getPage(1);
-      const size = firstPage.getViewport({ scale: 1 });
-      const scale = 160 / Math.max(size.width, size.height);
-      const density = Math.min(window.devicePixelRatio || 1, 2);
-      const canvas = document.createElement("canvas");
-      canvas.className = "wiblio-pdf-post-preview";
-      canvas.setAttribute("aria-hidden", "true");
-      canvas.style.width = `${Math.ceil(size.width * scale)}px`;
-      await renderPageCanvas(firstPage, canvas, scale * density);
-
-      if (!disposed && link.isConnected) {
-        preview = canvas;
-        link.prepend(preview);
-      }
-    } catch {
-      // The original link stays available if the first page cannot be rendered.
-    } finally {
-      releaseDocument();
-    }
-  });
-  observer.observe(link);
-
-  return () => {
-    disposed = true;
-    observer.disconnect();
-    releaseDocument();
-    preview?.remove();
-  };
-}
-
 function attachmentKey(url) {
   // The fingerprint stays valid when other attachments in the post are reordered.
   let hash = 0xcbf29ce484222325n;
@@ -208,11 +142,11 @@ export function decoratePdfAttachments(cooked, options) {
     return;
   }
   const postUrl = new URL(options.postUrl, location.href);
+  const inlinePositions = new Map();
   const attachments = pdfLinks(cooked).map(({ link, url }) => {
     const key = `${options.postNumber}-${attachmentKey(url)}`;
     const onebox = link.closest("aside.onebox.pdf");
     const title = onebox?.querySelector("h3 a");
-    const logoLink = onebox?.querySelector(".pdf-onebox-logo")?.closest("a");
     const name = (title || link).textContent.trim() || "PDF";
     const entry = {
       ...options,
@@ -241,14 +175,30 @@ export function decoratePdfAttachments(cooked, options) {
     };
     link.setAttribute("aria-haspopup", "dialog");
     link.addEventListener("click", openFromLink);
-    const stopPreview =
+    let stopInline;
+    if (
       url.origin === location.origin &&
       /\/(?:uploads|secure-uploads)\//.test(url.pathname) &&
-      (!onebox || link === (logoLink || title))
-        ? observePostPreview(entry)
-        : undefined;
+      (!onebox || link === title)
+    ) {
+      const paragraph = link.closest("p");
+      const standalone =
+        paragraph?.firstElementChild === link &&
+        paragraph.childElementCount === 1 &&
+        paragraph.textContent.trim() === link.textContent.trim();
+      const placement = onebox || paragraph || link;
+      const tail = inlinePositions.get(placement) || placement;
+      const marker = cooked.ownerDocument.createComment("wiblio-pdf-inline");
+      tail.after(marker);
+      inlinePositions.set(placement, marker);
+      stopInline = observeInlineReader(
+        entry,
+        marker,
+        onebox || (standalone ? paragraph : null),
+      );
+    }
     entry.cleanup = () => {
-      stopPreview?.();
+      stopInline?.();
       link.removeEventListener("click", openFromLink);
       if (previousPopup === null) {
         link.removeAttribute("aria-haspopup");
@@ -290,7 +240,131 @@ function nativePdfUrl(address) {
   return url.href;
 }
 
-function openViewer(entry, page = 1, fromAddress = false) {
+function readerWorkspace(root, entry) {
+  const toolbar = element("div", root, {
+    class: "wiblio-pdf-toolbar",
+    hidden: "",
+  });
+  const status = element("p", root, {
+    class: "wiblio-pdf-status",
+    role: "status",
+  });
+  const workspace = element("div", root, { class: "wiblio-pdf-workspace" });
+  const thumbnails = element("nav", workspace, {
+    class: "wiblio-pdf-thumbnails",
+    "aria-label": entry.translate("pages"),
+    hidden: "",
+  });
+  const container = element("div", workspace, {
+    class: "wiblio-pdf-scroll",
+    tabindex: "0",
+    "aria-label": entry.name,
+  });
+  const sheets = element("div", container, { class: "pdfViewer" });
+  const toast = element("output", workspace, {
+    class: "wiblio-pdf-toast",
+    role: "status",
+  });
+  status.textContent = entry.translate("loading");
+  return { toolbar, status, thumbnails, container, sheets, toast };
+}
+
+function downloadLink(header, entry) {
+  const url = new URL(entry.url);
+  if (
+    url.origin === location.origin &&
+    /\/(?:uploads|secure-uploads)\//.test(url.pathname)
+  ) {
+    url.searchParams.set("dl", "1");
+  }
+  return element("a", header, {
+    href: url.href,
+    download: entry.name,
+    target: "_blank",
+    rel: "noopener",
+  });
+}
+
+function observeInlineReader(entry, marker, source) {
+  const controller = new AbortController();
+  const text = entry.translate;
+  let panel;
+  let previousHidden;
+  let page = 1;
+
+  function stop() {
+    if (controller.signal.aborted) {
+      return;
+    }
+    observer.disconnect();
+    controller.abort();
+    panel?.remove();
+    marker.remove();
+    if (previousHidden !== undefined) {
+      source.hidden = previousHidden;
+    }
+    delete entry.inlineFullscreen;
+  }
+
+  const observer = new IntersectionObserver((changes) => {
+    if (
+      controller.signal.aborted ||
+      !marker.isConnected ||
+      !changes.some((change) => change.isIntersecting)
+    ) {
+      return;
+    }
+    observer.disconnect();
+
+    panel = document.createElement("section");
+    panel.className = "wiblio-pdf-reader wiblio-pdf-inline";
+    panel.setAttribute("aria-label", entry.name);
+    const header = element("header", panel, { class: "wiblio-pdf-header" });
+    element("span", header, { class: "wiblio-pdf-inline-title" }).textContent =
+      entry.name;
+    const download = downloadLink(header, entry);
+    download.title = text("download");
+    download.setAttribute("aria-label", text("download"));
+    download.append(entry.icon("download"));
+    const fullscreen = compactButton(
+      header,
+      text("fullscreen"),
+      () => openViewer(entry, page, false, fullscreen),
+      entry.icon("expand"),
+    );
+    fullscreen.disabled = true;
+
+    const workspace = readerWorkspace(panel, entry);
+    marker.after(panel);
+    loadReader(entry, 1, workspace, {
+      signal: controller.signal,
+      inline: true,
+      onPageChange: (number) => (page = number),
+      onReady: () => {
+        fullscreen.disabled = false;
+        entry.inlineFullscreen = fullscreen;
+        if (source) {
+          const hadFocus = source.contains(document.activeElement);
+          previousHidden = source.hidden;
+          source.hidden = true;
+          if (hadFocus) {
+            fullscreen.focus({ preventScroll: true });
+          }
+        }
+      },
+    }).catch(stop);
+  });
+  observer.observe(entry.trigger);
+
+  return stop;
+}
+
+function openViewer(
+  entry,
+  page = 1,
+  fromAddress = false,
+  focusTarget = entry.trigger,
+) {
   if (active) {
     return;
   }
@@ -315,40 +389,17 @@ function openViewer(entry, page = 1, fromAddress = false) {
   }
 
   const dialog = element("dialog", document.body, {
-    class: "wiblio-pdf-dialog",
+    class: "wiblio-pdf-reader wiblio-pdf-dialog",
     "aria-labelledby": "wiblio-pdf-title",
   });
   const header = element("header", dialog, { class: "wiblio-pdf-header" });
-  const toolbar = element("div", dialog, {
-    class: "wiblio-pdf-toolbar",
-    hidden: "",
-  });
-  const status = element("p", dialog, {
-    class: "wiblio-pdf-status",
-    role: "status",
-  });
-  const workspace = element("div", dialog, { class: "wiblio-pdf-workspace" });
-  const thumbnails = element("nav", workspace, {
-    class: "wiblio-pdf-thumbnails",
-    "aria-label": text("pages"),
-    hidden: "",
-  });
-  const container = element("div", workspace, {
-    class: "wiblio-pdf-scroll",
-    tabindex: "0",
-    "aria-label": entry.name,
-  });
-  const sheets = element("div", container, { class: "pdfViewer" });
-  const toast = element("output", workspace, {
-    class: "wiblio-pdf-toast",
-    role: "status",
-  });
-  let disposeReader;
+  const workspace = readerWorkspace(dialog, entry);
+  const controller = new AbortController();
   let closing = false;
 
   function finish(restoreFocus) {
     active = undefined;
-    disposeReader?.();
+    controller.abort();
     dialog.remove();
     document.documentElement.classList.remove("wiblio-pdf-open");
     if (
@@ -356,9 +407,13 @@ function openViewer(entry, page = 1, fromAddress = false) {
       (location.pathname === previous.pathname ||
         location.pathname === entry.postUrl.pathname)
     ) {
-      const trigger = entry.trigger.isConnected
-        ? entry.trigger
-        : entries.get(entry.key)?.trigger;
+      const replacement = entries.get(entry.key);
+      const trigger = [
+        focusTarget,
+        entry.inlineFullscreen,
+        replacement?.inlineFullscreen,
+        replacement?.trigger,
+      ].find((target) => target?.isConnected && !target.closest("[hidden]"));
       trigger?.focus({ preventScroll: true });
       if (!fromAddress) {
         window.scrollTo(...scroll);
@@ -395,42 +450,16 @@ function openViewer(entry, page = 1, fromAddress = false) {
   back.autofocus = true;
   const title = element("h1", header, { id: "wiblio-pdf-title" });
   title.textContent = entry.name;
-  const downloadUrl = new URL(entry.url);
-  if (
-    downloadUrl.origin === location.origin &&
-    /\/(?:uploads|secure-uploads)\//.test(downloadUrl.pathname)
-  ) {
-    downloadUrl.searchParams.set("dl", "1");
-  }
-  const download = element("a", header, {
-    href: downloadUrl.href,
-    download: entry.name,
-    target: "_blank",
-    rel: "noopener",
-  });
-  download.textContent = text("download");
-  status.textContent = text("loading");
+  downloadLink(header, entry).textContent = text("download");
   active = { entry, finish };
   dialog.showModal();
   document.documentElement.classList.add("wiblio-pdf-open");
 
-  loadReader(entry, page, {
-    toolbar,
-    status,
-    thumbnails,
-    container,
-    sheets,
-    toast,
-  })
-    .then((dispose) => {
+  loadReader(entry, page, workspace, { signal: controller.signal }).catch(
+    () => {
+      controller.abort();
       if (dialog.isConnected) {
-        disposeReader = dispose;
-      } else {
-        dispose?.();
-      }
-    })
-    .catch(() => {
-      if (dialog.isConnected) {
+        const { status } = workspace;
         status.textContent = `${text("failed")} `;
         const fallback = element("a", status, {
           href: nativePdfUrl(entry.url),
@@ -439,17 +468,19 @@ function openViewer(entry, page = 1, fromAddress = false) {
         });
         fallback.textContent = text("native_viewer");
       }
-    });
+    },
+  );
 }
 
 async function loadReader(
   entry,
   page,
   { toolbar, status, thumbnails, container, sheets, toast },
+  { signal, inline = false, onReady, onPageChange },
 ) {
   const text = entry.translate;
   await loadReaderAsset(entry.libraryUrl);
-  if (!container.isConnected) {
+  if (signal.aborted || !container.isConnected) {
     return;
   }
   const {
@@ -470,7 +501,9 @@ async function loadReader(
     eventBus,
     externalLinkTarget: LinkTarget.BLANK,
   });
-  const findController = new PDFFindController({ eventBus, linkService });
+  const findController = inline
+    ? undefined
+    : new PDFFindController({ eventBus, linkService });
   const viewer = new PDFViewer({
     container,
     viewer: sheets,
@@ -478,28 +511,27 @@ async function loadReader(
     linkService,
     findController,
     annotationMode: AnnotationMode.ENABLE,
+    abortSignal: signal,
   });
   linkService.setViewer(viewer);
-  const loading = loadPdfDocument(entry);
-  const dialog = container.closest("dialog");
-  const abort = new MutationObserver(() => {
-    if (!dialog.isConnected) {
-      abort.disconnect();
-      loading.destroy().catch(() => {});
+  const loading = loadPdfDocument(
+    entry,
+    inline ? { disableAutoFetch: true, disableStream: true } : undefined,
+  );
+  let releaseViewer;
+  const destroy = () => {
+    releaseViewer?.();
+    viewer.l10n.destroy().catch(() => {});
+    loading.destroy().catch(() => {});
+  };
+  signal.addEventListener("abort", destroy, { once: true });
+  const pdf = await loading.promise;
+  await pdf.getPage(1);
+  if (signal.aborted || !container.isConnected) {
+    signal.removeEventListener("abort", destroy);
+    if (!signal.aborted) {
+      destroy();
     }
-  });
-  abort.observe(document.body, { childList: true });
-  let pdf;
-  try {
-    pdf = await loading.promise;
-  } catch (error) {
-    abort.disconnect();
-    await loading.destroy().catch(() => {});
-    throw error;
-  }
-  if (!container.isConnected) {
-    abort.disconnect();
-    await loading.destroy().catch(() => {});
     return;
   }
 
@@ -586,21 +618,23 @@ async function loadReader(
     pageInput.value = String(viewer.currentPageNumber);
   });
   element("span", toolbar).textContent = `${text("total")} ${pdf.numPages}`;
-  button(toolbar, text("zoom_out"), () => viewer.decreaseScale(), "−");
-  button(toolbar, text("zoom_in"), () => viewer.increaseScale(), "+");
   const pageWidthZoom = "page-width";
-  const resetZoom = compactButton(
-    toolbar,
-    text("reset_zoom"),
-    () => {
-      viewer.currentScaleValue = pageWidthZoom;
-    },
-    entry.icon("arrow-rotate-left"),
-  );
-  resetZoom.disabled = true;
-  eventBus.on("scalechanging", () => {
-    resetZoom.disabled = viewer.currentScaleValue === pageWidthZoom;
-  });
+  if (!inline) {
+    button(toolbar, text("zoom_out"), () => viewer.decreaseScale(), "−");
+    button(toolbar, text("zoom_in"), () => viewer.increaseScale(), "+");
+    const resetZoom = compactButton(
+      toolbar,
+      text("reset_zoom"),
+      () => {
+        viewer.currentScaleValue = pageWidthZoom;
+      },
+      entry.icon("arrow-rotate-left"),
+    );
+    resetZoom.disabled = true;
+    eventBus.on("scalechanging", () => {
+      resetZoom.disabled = viewer.currentScaleValue === pageWidthZoom;
+    });
+  }
 
   let availableWidth = container.clientWidth;
   const fitObserver = new ResizeObserver(() => {
@@ -613,6 +647,59 @@ async function loadReader(
     }
   });
   fitObserver.observe(container);
+  if (!inline) {
+    addSearch(toolbar, eventBus, text, FindState);
+  }
+  eventBus.on("pagesinit", () => {
+    viewer.currentScaleValue = pageWidthZoom;
+    viewer.currentPageNumber = Math.min(page, pdf.numPages);
+    status.textContent = "";
+    toolbar.hidden = false;
+    onReady?.();
+  });
+  eventBus.on("pagechanging", ({ pageNumber, previous }) => {
+    pageInput.value = String(pageNumber);
+    onPageChange?.(pageNumber);
+    thumbButtons[previous - 1]?.removeAttribute("aria-current");
+    thumbButtons[pageNumber - 1]?.setAttribute("aria-current", "page");
+  });
+  linkService.setDocument(pdf);
+  viewer.setDocument(pdf);
+
+  function renderThumbnails(visible) {
+    for (const result of visible) {
+      if (!result.isIntersecting) {
+        continue;
+      }
+      const thumb = result.target;
+      observer.unobserve(thumb);
+      pdf
+        .getPage(Number(thumb.dataset.page))
+        .then((pdfPage) => {
+          if (!thumb.isConnected) {
+            return;
+          }
+          const canvas = element("canvas", thumb, { "aria-hidden": "true" });
+          const viewport = pdfPage.getViewport({
+            scale: 72 / pdfPage.getViewport({ scale: 1 }).width,
+          });
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          return pdfPage.render({ canvas, viewport }).promise;
+        })
+        .catch(() => {});
+    }
+  }
+
+  releaseViewer = () => {
+    observer.disconnect();
+    fitObserver.disconnect();
+    clearTimeout(toastTimer);
+    viewer.setDocument(null);
+  };
+}
+
+function addSearch(toolbar, eventBus, text, FindState) {
   const search = element("form", toolbar, {
     class: "wiblio-pdf-search",
     role: "search",
@@ -666,49 +753,6 @@ async function loadReader(
           ? `${matchesCount.current}/${matchesCount.total}`
           : "";
   });
-  eventBus.on("pagesinit", () => {
-    viewer.currentScaleValue = pageWidthZoom;
-    viewer.currentPageNumber = Math.min(page, pdf.numPages);
-    status.textContent = "";
-    toolbar.hidden = false;
-  });
-  eventBus.on("pagechanging", ({ pageNumber, previous }) => {
-    pageInput.value = String(pageNumber);
-    thumbButtons[previous - 1]?.removeAttribute("aria-current");
-    thumbButtons[pageNumber - 1]?.setAttribute("aria-current", "page");
-  });
-  linkService.setDocument(pdf);
-  viewer.setDocument(pdf);
-
-  function renderThumbnails(visible) {
-    for (const result of visible) {
-      if (!result.isIntersecting) {
-        continue;
-      }
-      const thumb = result.target;
-      observer.unobserve(thumb);
-      pdf
-        .getPage(Number(thumb.dataset.page))
-        .then((pdfPage) => {
-          if (!thumb.isConnected) {
-            return;
-          }
-          const canvas = element("canvas", thumb, { "aria-hidden": "true" });
-          const scale = 72 / pdfPage.getViewport({ scale: 1 }).width;
-          return renderPageCanvas(pdfPage, canvas, scale);
-        })
-        .catch(() => {});
-    }
-  }
-
-  return () => {
-    abort.disconnect();
-    observer.disconnect();
-    fitObserver.disconnect();
-    clearTimeout(toastTimer);
-    viewer.setDocument(null);
-    loading.destroy().catch(() => {});
-  };
 }
 
 window.addEventListener("popstate", syncHistory);
