@@ -16,7 +16,7 @@ permissions:
 jobs:
   browser:
     name: Browser (${{ matrix.browser }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Supported by the pinned Playwright version.
     strategy:
       fail-fast: false
       matrix:
