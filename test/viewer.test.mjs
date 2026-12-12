@@ -8,7 +8,7 @@ let server;
 let browser;
 let origin;
 const modulePath = "/assets/javascripts/discourse/lib/wiblio-pdf-viewer.js";
-function makePdf(scanned = false) {
+function makePdf(scanned = false, pages = 1) {
   const content = scanned
     ? "q 280 0 0 280 140 180 cm /Scan Do Q"
     : "BT /F1 24 Tf 80 500 Td (Dokument Wiblio) Tj ET";
@@ -18,12 +18,18 @@ function makePdf(scanned = false) {
   // One 8-pixel black row. Group 4 horizontal mode, white run 0, black run 8.
   const fax = Buffer.from([0x26, 0xa2, 0x80]);
   const image = `<< /Type /XObject /Subtype /Image /Width 8 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 8 /Rows 1 >> /Length ${fax.length} >>\nstream\n${fax.toString("latin1")}\nendstream`;
+  const pageObject = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 560 700] /Resources << ${resources} >> /Contents 4 0 R >>`;
+  const extraPages = Array.from(
+    { length: pages - 1 },
+    (_, index) => `${index + 6} 0 R`,
+  );
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 560 700] /Resources << ${resources} >> /Contents 4 0 R >>`,
+    `<< /Type /Pages /Kids [3 0 R ${extraPages.join(" ")}] /Count ${pages} >>`,
+    pageObject,
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     scanned ? image : "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...extraPages.map(() => pageObject),
   ];
   let body = "%PDF-1.4\n";
   const offsets = objects.map((object, index) => {
@@ -32,7 +38,7 @@ function makePdf(scanned = false) {
     return String(offset).padStart(10, "0") + " 00000 n \n";
   });
   return Buffer.from(
-    `${body}xref\n0 6\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`,
+    `${body}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${body.length}\n%%EOF\n`,
     "latin1",
   );
 }
@@ -46,6 +52,9 @@ const cooked = params.has('detached') ? detached.querySelector('.cooked') : orig
 if (params.has('onebox')) {
   cooked.innerHTML = '<aside class="onebox pdf"><a href="/uploads/short-url/test.pdf"><span class="pdf-onebox-logo">PDF</span></a><h3><a href="/uploads/short-url/test.pdf">Handbuch.pdf</a></h3></aside>';
 }
+if (params.has('multi')) {
+  cooked.querySelector('a').href = '/uploads/short-url/multiple.pdf';
+}
 if (params.has('scan')) {
   cooked.querySelector('a').href = '/uploads/short-url/scan.pdf';
 }
@@ -55,7 +64,20 @@ if (params.has('denied')) {
 if (params.has('more')) {
   cooked.insertAdjacentHTML('afterbegin', '<a class="attachment" href="/uploads/short-url/another.pdf">Another.pdf</a>');
 }
-const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/public/javascripts/pdf-reader.js', workerUrl: '/public/javascripts/pdf-worker.js', translate: (key) => ({ native_viewer: 'Im Browser öffnen', pages: 'Seitenübersicht', reset_zoom: 'Zurücksetzen', fit: 'Seitenbreite', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
+const options = {
+  postNumber: 2,
+  postUrl: '/t/beispiel/57/2',
+  libraryUrl: '/public/javascripts/pdf-reader.js',
+  workerUrl: '/public/javascripts/pdf-worker.js',
+  icon: (name) => {
+    const icon = document.createElement('span');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.dataset.icon = name;
+    icon.textContent = ({ 'arrow-rotate-left': '↺', 'table-cells': '▦', link: '🔗' })[name];
+    return icon;
+  },
+  translate: (key, values) => ({ native_viewer: 'Im Browser öffnen', pages: 'Seitenübersicht', page: 'Seite', reset_zoom: 'Zurücksetzen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar', copy_page: 'Link zu Seite ' + values?.page + ' kopieren', copied: 'Link kopiert' })[key] || key
+};
 window.decorate = () => decoratePdfAttachments(cooked, options);
 window.decorate();
 window.legacyAttachmentClicks = 0;
@@ -78,13 +100,20 @@ before(async () => {
     const path = new URL(req.url, "http://localhost").pathname;
     if (
       path === "/uploads/short-url/test.pdf" ||
-      path === "/uploads/short-url/scan.pdf"
+      path === "/uploads/short-url/scan.pdf" ||
+      path === "/uploads/short-url/multiple.pdf"
     ) {
       res.writeHead(200, {
         "Content-Type": "application/pdf",
         "Content-Disposition": 'attachment; filename="Handbuch.pdf"',
       });
-      res.end(path.endsWith("scan.pdf") ? makePdf(true) : pdf);
+      res.end(
+        path.endsWith("scan.pdf")
+          ? makePdf(true)
+          : path.endsWith("multiple.pdf")
+            ? makePdf(false, 8)
+            : pdf,
+      );
     } else if (path === "/secure-uploads/original/denied.pdf") {
       res.writeHead(403).end();
     } else if (path.startsWith("/t/")) {
@@ -122,8 +151,8 @@ after(async () => {
   await new Promise((resolve) => (server ? server.close(resolve) : resolve()));
 });
 
-async function openTopic(t, suffix = "") {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+async function openTopic(t, suffix = "", width = 390) {
+  const page = await browser.newPage({ viewport: { width, height: 844 } });
   t.after(() => page.close());
   await page.goto(`${origin}/t/beispiel/57/2${suffix}`);
   return page;
@@ -330,8 +359,8 @@ test("reset is disabled at page width and becomes available for manual zoom", as
   assert.ok(await reset.isDisabled());
 });
 
-test("page width follows the sidebar while manual zoom waits for reset", async (t) => {
-  const page = await openTopic(t);
+test("desktop page width follows the sidebar while manual zoom waits for reset", async (t) => {
+  const page = await openTopic(t, "", 720);
   await openReader(page);
   const reader = viewer(page);
   await reader
@@ -366,7 +395,7 @@ test("page width follows the sidebar while manual zoom waits for reset", async (
     { timeout: 2500 },
   );
   const fitted = (await sheet.boundingBox()).width;
-  await page.setViewportSize({ width: 650, height: 844 });
+  await page.setViewportSize({ width: 1000, height: 844 });
   await page.waitForFunction(
     (width) =>
       document.querySelector(".pdfViewer > .page").getBoundingClientRect()
@@ -398,3 +427,102 @@ test("page width follows the sidebar while manual zoom waits for reset", async (
   );
   assert.ok(fit.x + fit.width <= area.x + area.width + 1);
 });
+
+test("mobile uses a transparent horizontal bottom overlay and compact toolbar icons", async (t) => {
+  const page = await openTopic(t, "?multi=1");
+  await openReader(page);
+  const reader = viewer(page);
+  const reset = reader.getByRole("button", {
+    name: "Zurücksetzen",
+    exact: true,
+  });
+  const toggle = reader.getByRole("button", { name: "Seitenübersicht" });
+  await reset
+    .locator("[data-icon='arrow-rotate-left']")
+    .waitFor({ timeout: 2500 });
+  assert.ok(await toggle.locator("[data-icon='table-cells']").isVisible());
+  assert.ok(await reset.isDisabled());
+  assert.equal(await reset.innerText(), "↺");
+  assert.equal(await toggle.innerText(), "▦");
+  assert.equal(
+    await reader
+      .getByRole("button", { name: "Zurück zum Beitrag" })
+      .evaluate((button) => getComputedStyle(button).borderWidth),
+    "0px",
+  );
+  const scroll = reader.locator(".wiblio-pdf-scroll");
+  const fullWidth = (await scroll.boundingBox()).width;
+  await toggle.click();
+  const overview = reader.getByRole("navigation", { name: "Seitenübersicht" });
+  await overview.waitFor();
+  const { bottom, height, width, scrollWidth, background } =
+    await overview.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return {
+        bottom: box.bottom,
+        height: box.height,
+        width: box.width,
+        scrollWidth: node.scrollWidth,
+        background: getComputedStyle(node).backgroundColor,
+      };
+    });
+  assert.equal(bottom, (await reader.boundingBox()).height);
+  assert.ok(height < 150);
+  assert.ok(scrollWidth > width);
+  assert.match(background, /(?:rgba\(|color\(.*\/\s*0\.)/);
+  assert.equal((await scroll.boundingBox()).width, fullWidth);
+  await scroll.evaluate((node) => {
+    node.scrollTop = 500;
+  });
+  assert.equal(
+    await overview.evaluate((node) => node.getBoundingClientRect().bottom),
+    bottom,
+  );
+});
+
+for (const width of [390, 900]) {
+  test(`copies the selected thumbnail link with a toast at ${width}px`, async (t) => {
+    const page = await openTopic(t, "?multi=1", width);
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openReader(page);
+    const reader = viewer(page);
+    await reader.getByRole("button", { name: "Seitenübersicht" }).click();
+    const overview = reader.getByRole("navigation", {
+      name: "Seitenübersicht",
+    });
+    const copy = overview.getByRole("button", {
+      name: "Link zu Seite 2 kopieren",
+    });
+    await copy.waitFor({ timeout: 2500 });
+    assert.ok(await copy.locator("[data-icon='link']").isVisible());
+    assert.equal(
+      await reader
+        .getByRole("button", { name: "Link zur Seite kopieren", exact: true })
+        .count(),
+      0,
+    );
+    const pageNumber = overview.getByText("2", { exact: true });
+    const numberBox = await pageNumber.boundingBox();
+    const copyBox = await copy.boundingBox();
+    const previewBox = await overview
+      .getByRole("button", { name: "Seite 2", exact: true })
+      .boundingBox();
+    assert.ok(numberBox.x < copyBox.x);
+    assert.ok(numberBox.y >= previewBox.y + previewBox.height);
+    await copy.click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(copied, /\/t\/beispiel\/57\/2#wiblio-pdf-2-[a-f0-9]+-2$/);
+    assert.equal(await reader.getByRole("spinbutton").inputValue(), "1");
+    const toast = reader
+      .getByRole("status")
+      .filter({ hasText: "Link kopiert" });
+    await toast.waitFor({ timeout: 2500 });
+    assert.equal(
+      await toast.evaluate((node) => getComputedStyle(node).position),
+      "absolute",
+    );
+    await toast.waitFor({ state: "hidden", timeout: 4000 });
+  });
+}

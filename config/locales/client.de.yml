@@ -16,6 +16,6 @@ de:
       no_match: Keine Treffer
       loading: PDF wird geladen …
       failed: Dieses PDF lässt sich hier gerade nicht anzeigen.
-      copy: Link zur Seite kopieren
+      copy_page: Link zu Seite %{page} kopieren
       copied: Link kopiert
       copy_failed: Der Link konnte nicht kopiert werden.

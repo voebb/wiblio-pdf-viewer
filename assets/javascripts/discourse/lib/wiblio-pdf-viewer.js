@@ -28,6 +28,18 @@ function button(parent, label, onClick, visibleLabel = label) {
   return control;
 }
 
+function compactButton(parent, label, onClick, icon) {
+  const control = button(parent, label, onClick, "");
+  control.title = label;
+  element("span", control, { class: "wiblio-pdf-toolbar-label" }).textContent =
+    label;
+  element("span", control, {
+    class: "wiblio-pdf-toolbar-icon",
+    "aria-hidden": "true",
+  }).append(icon);
+  return control;
+}
+
 function loadReaderAsset(url) {
   if (!assetLoads.has(url)) {
     const node = document.createElement("script");
@@ -239,6 +251,10 @@ function openViewer(entry, page = 1, fromAddress = false) {
     "aria-label": entry.name,
   });
   const sheets = element("div", container, { class: "pdfViewer" });
+  const toast = element("output", workspace, {
+    class: "wiblio-pdf-toast",
+    role: "status",
+  });
   let disposeReader;
   let closing = false;
 
@@ -310,7 +326,14 @@ function openViewer(entry, page = 1, fromAddress = false) {
   dialog.showModal();
   document.documentElement.classList.add("wiblio-pdf-open");
 
-  loadReader(entry, page, { toolbar, status, thumbnails, container, sheets })
+  loadReader(entry, page, {
+    toolbar,
+    status,
+    thumbnails,
+    container,
+    sheets,
+    toast,
+  })
     .then((dispose) => {
       if (dialog.isConnected) {
         disposeReader = dispose;
@@ -334,7 +357,7 @@ function openViewer(entry, page = 1, fromAddress = false) {
 async function loadReader(
   entry,
   page,
-  { toolbar, status, thumbnails, container, sheets },
+  { toolbar, status, thumbnails, container, sheets, toast },
 ) {
   const text = entry.translate;
   await loadReaderAsset(entry.libraryUrl);
@@ -404,33 +427,70 @@ async function loadReader(
   const observer = new IntersectionObserver(renderThumbnails, {
     root: thumbnails,
   });
-  const thumbButtons = [];
-  const pageButton = button(toolbar, text("pages"), () => {
-    thumbnails.hidden = !thumbnails.hidden;
-    pageButton.setAttribute("aria-expanded", String(!thumbnails.hidden));
-    if (!thumbnails.hidden && thumbButtons.length === 0) {
-      for (let number = 1; number <= pdf.numPages; number++) {
-        const thumb = button(
-          thumbnails,
-          `${text("page")} ${number}`,
-          () => {
-            viewer.currentPageNumber = number;
-            thumbnails.hidden = true;
-            pageButton.setAttribute("aria-expanded", "false");
-            container.focus();
-          },
-          String(number),
-        );
-        thumb.dataset.page = number;
-        observer.observe(thumb);
-        thumbButtons.push(thumb);
-      }
-      thumbButtons[viewer.currentPageNumber - 1]?.setAttribute(
-        "aria-current",
-        "page",
-      );
+  let toastTimer;
+  async function copyPageLink(number) {
+    const permalink = new URL(entry.postUrl);
+    permalink.hash = pdfHash(entry.key, number);
+    let message;
+    try {
+      await navigator.clipboard.writeText(permalink.href);
+      message = text("copied");
+    } catch {
+      message = text("copy_failed");
     }
-  });
+    if (toast.isConnected) {
+      clearTimeout(toastTimer);
+      toast.textContent = message;
+      toastTimer = setTimeout(() => (toast.textContent = ""), 2500);
+    }
+  }
+
+  const thumbButtons = [];
+  const pageButton = compactButton(
+    toolbar,
+    text("pages"),
+    () => {
+      thumbnails.hidden = !thumbnails.hidden;
+      pageButton.setAttribute("aria-expanded", String(!thumbnails.hidden));
+      if (!thumbnails.hidden && thumbButtons.length === 0) {
+        for (let number = 1; number <= pdf.numPages; number++) {
+          const item = element("div", thumbnails, {
+            class: "wiblio-pdf-thumbnail",
+          });
+          const thumb = button(
+            item,
+            `${text("page")} ${number}`,
+            () => {
+              viewer.currentPageNumber = number;
+              thumbnails.hidden = true;
+              pageButton.setAttribute("aria-expanded", "false");
+              container.focus();
+            },
+            "",
+          );
+          thumb.className = "wiblio-pdf-thumbnail-preview";
+          thumb.dataset.page = number;
+          observer.observe(thumb);
+          thumbButtons.push(thumb);
+
+          const footer = element("div", item, {
+            class: "wiblio-pdf-thumbnail-footer",
+          });
+          element("span", footer).textContent = String(number);
+          const label = text("copy_page", { page: number });
+          const copy = button(footer, label, () => copyPageLink(number), "");
+          copy.className = "wiblio-pdf-thumbnail-copy";
+          copy.title = label;
+          copy.append(entry.icon("link"));
+        }
+        thumbButtons[viewer.currentPageNumber - 1]?.setAttribute(
+          "aria-current",
+          "page",
+        );
+      }
+    },
+    entry.icon("table-cells"),
+  );
   pageButton.setAttribute("aria-expanded", "false");
   const pageInput = element("input", toolbar, {
     type: "number",
@@ -450,9 +510,14 @@ async function loadReader(
   button(toolbar, text("zoom_out"), () => viewer.decreaseScale(), "−");
   button(toolbar, text("zoom_in"), () => viewer.increaseScale(), "+");
   const pageWidthZoom = "page-width";
-  const resetZoom = button(toolbar, text("reset_zoom"), () => {
-    viewer.currentScaleValue = pageWidthZoom;
-  });
+  const resetZoom = compactButton(
+    toolbar,
+    text("reset_zoom"),
+    () => {
+      viewer.currentScaleValue = pageWidthZoom;
+    },
+    entry.icon("arrow-rotate-left"),
+  );
   resetZoom.disabled = true;
   eventBus.on("scalechanging", () => {
     resetZoom.disabled = viewer.currentScaleValue === pageWidthZoom;
@@ -508,16 +573,6 @@ async function loadReader(
     type: "submit",
     "aria-label": text("next_match"),
   }).textContent = "↓";
-  button(toolbar, text("copy"), async () => {
-    const permalink = new URL(entry.postUrl);
-    permalink.hash = pdfHash(entry.key, viewer.currentPageNumber);
-    try {
-      await navigator.clipboard.writeText(permalink.href);
-      status.textContent = text("copied");
-    } catch {
-      status.textContent = text("copy_failed");
-    }
-  });
 
   eventBus.on("updatefindmatchescount", ({ matchesCount }) => {
     if (matchesCount.total) {
@@ -575,6 +630,7 @@ async function loadReader(
     abort.disconnect();
     observer.disconnect();
     fitObserver.disconnect();
+    clearTimeout(toastTimer);
     viewer.setDocument(null);
     loading.destroy().catch(() => {});
   };

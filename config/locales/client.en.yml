@@ -16,6 +16,6 @@ en:
       no_match: No matches
       loading: Loading PDF…
       failed: This PDF could not be displayed here.
-      copy: Copy link to page
+      copy_page: Copy link to page %{page}
       copied: Link copied
       copy_failed: The link could not be copied.
