@@ -108,7 +108,7 @@ html.wiblio-pdf-open {
   min-inline-size: var(--wiblio-pdf-control-height);
 }
 
-.wiblio-pdf-toolbar input {
+.wiblio-pdf-reader .wiblio-pdf-toolbar input[type] {
   margin: 0;
   font-size: 1rem;
 }

@@ -42,8 +42,8 @@ function makePdf(scanned = false, pages = 1) {
     "latin1",
   );
 }
-// Discourse's base stylesheet adds a bottom margin to labels.
-const html = `<!doctype html><meta name="viewport" content="width=device-width"><style>body{min-height:3200px}article{margin-top:1100px}label{margin-bottom:5px}</style><link rel="stylesheet" href="/assets/stylesheets/common/wiblio-pdf-viewer.scss"><article id="post_2"><div class="cooked"><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a> <a class="attachment" href="/uploads/short-url/file.odt">Info.odt</a></div></article><script type="module">
+// Discourse gives labels and form fields a bottom margin. Load the field rules after the plugin.
+const html = `<!doctype html><meta name="viewport" content="width=device-width"><style>body{min-height:3200px}article{margin-top:1100px}label{margin-bottom:5px}</style><link rel="stylesheet" href="/assets/stylesheets/common/wiblio-pdf-viewer.scss"><style>input[type="number"],input[type="search"]{margin-bottom:9px}</style><article id="post_2"><div class="cooked"><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a> <a class="attachment" href="/uploads/short-url/file.odt">Info.odt</a></div></article><script type="module">
 import { decoratePdfAttachments } from '${modulePath}';
 const params = new URLSearchParams(location.search);
 const original = document.querySelector('.cooked');
