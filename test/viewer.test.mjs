@@ -42,7 +42,8 @@ function makePdf(scanned = false, pages = 1) {
     "latin1",
   );
 }
-const html = `<!doctype html><meta name="viewport" content="width=device-width"><style>body{min-height:3200px}article{margin-top:1100px}</style><link rel="stylesheet" href="/assets/stylesheets/common/wiblio-pdf-viewer.scss"><article id="post_2"><div class="cooked"><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a> <a class="attachment" href="/uploads/short-url/file.odt">Info.odt</a></div></article><script type="module">
+// Discourse's base stylesheet adds a bottom margin to labels.
+const html = `<!doctype html><meta name="viewport" content="width=device-width"><style>body{min-height:3200px}article{margin-top:1100px}label{margin-bottom:5px}</style><link rel="stylesheet" href="/assets/stylesheets/common/wiblio-pdf-viewer.scss"><article id="post_2"><div class="cooked"><a class="attachment" href="/uploads/short-url/test.pdf">Handbuch.pdf</a> <a class="attachment" href="/uploads/short-url/file.odt">Info.odt</a></div></article><script type="module">
 import { decoratePdfAttachments } from '${modulePath}';
 const params = new URLSearchParams(location.search);
 const original = document.querySelector('.cooked');
@@ -216,6 +217,13 @@ for (const width of [390, 900]) {
     const inlinePage = inline.getByRole("spinbutton", { name: "Seite" });
     const previous = inline.getByRole("button", { name: "Vorherige Seite" });
     const next = inline.getByRole("button", { name: "Nächste Seite" });
+    const [pageBox, previousBox, nextBox] = await Promise.all(
+      [inlinePage, previous, next].map((control) => control.boundingBox()),
+    );
+    for (const arrowBox of [previousBox, nextBox]) {
+      assert.equal(pageBox.y, arrowBox.y, "Page field and arrow top edges align");
+      assert.equal(pageBox.height, arrowBox.height, "Page field and arrows have equal heights");
+    }
     assert.ok(await inline.getByText("Seite:", { exact: true }).isVisible());
     assert.equal(await inline.getByText(/^von \d+$/).count(), 0);
     assert.ok(await previous.isDisabled());
