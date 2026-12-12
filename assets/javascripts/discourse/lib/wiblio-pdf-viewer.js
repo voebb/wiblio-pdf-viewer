@@ -28,6 +28,13 @@ function button(parent, label, onClick, visibleLabel = label) {
   return control;
 }
 
+function iconButton(parent, label, onClick, icon) {
+  const control = button(parent, label, onClick, "");
+  control.title = label;
+  control.append(icon);
+  return control;
+}
+
 function compactButton(parent, label, onClick, icon) {
   const control = button(parent, label, onClick, "");
   control.title = label;
@@ -326,7 +333,7 @@ function observeInlineReader(entry, marker, source) {
     download.title = text("download");
     download.setAttribute("aria-label", text("download"));
     download.append(entry.icon("download"));
-    const fullscreen = compactButton(
+    const fullscreen = iconButton(
       header,
       text("fullscreen"),
       () => openViewer(entry, page, false, fullscreen),
@@ -557,7 +564,8 @@ async function loadReader(
   }
 
   const thumbButtons = [];
-  const pageButton = compactButton(
+  const overviewButton = inline ? iconButton : compactButton;
+  const pageButton = overviewButton(
     toolbar,
     text("pages"),
     () => {
@@ -603,21 +611,11 @@ async function loadReader(
     entry.icon("table-cells"),
   );
   pageButton.setAttribute("aria-expanded", "false");
-  const pageInput = element("input", toolbar, {
-    type: "number",
-    min: "1",
-    max: pdf.numPages,
-    "aria-label": text("page"),
+  const updatePageNavigation = addPageNavigation(toolbar, entry, viewer, {
+    inline,
+    pageCount: pdf.numPages,
+    initialPage: Math.min(page, pdf.numPages),
   });
-  pageInput.value = String(Math.min(page, pdf.numPages));
-  pageInput.addEventListener("change", () => {
-    viewer.currentPageNumber = Math.max(
-      1,
-      Math.min(pdf.numPages, Math.trunc(pageInput.valueAsNumber || 1)),
-    );
-    pageInput.value = String(viewer.currentPageNumber);
-  });
-  element("span", toolbar).textContent = `${text("total")} ${pdf.numPages}`;
   const pageWidthZoom = "page-width";
   if (!inline) {
     button(toolbar, text("zoom_out"), () => viewer.decreaseScale(), "−");
@@ -658,7 +656,7 @@ async function loadReader(
     onReady?.();
   });
   eventBus.on("pagechanging", ({ pageNumber, previous }) => {
-    pageInput.value = String(pageNumber);
+    updatePageNavigation(pageNumber);
     onPageChange?.(pageNumber);
     thumbButtons[previous - 1]?.removeAttribute("aria-current");
     thumbButtons[pageNumber - 1]?.setAttribute("aria-current", "page");
@@ -697,6 +695,67 @@ async function loadReader(
     clearTimeout(toastTimer);
     viewer.setDocument(null);
   };
+}
+
+function addPageNavigation(toolbar, entry, viewer, { inline, pageCount, initialPage }) {
+  const text = entry.translate;
+  let previous;
+  let next;
+  let field = toolbar;
+  if (inline) {
+    previous = iconButton(
+      toolbar,
+      text("previous_page"),
+      () => viewer.previousPage(),
+      entry.icon("chevron-left"),
+    );
+    field = element("label", toolbar, { class: "wiblio-pdf-page-label" });
+    field.append(`${text("page")}:`);
+  }
+
+  const input = element("input", field, {
+    type: "number",
+    min: "1",
+    max: pageCount,
+    "aria-label": text("page"),
+  });
+
+  function goToPage() {
+    viewer.currentPageNumber = Math.max(
+      1,
+      Math.min(pageCount, Math.trunc(input.valueAsNumber || 1)),
+    );
+    update(viewer.currentPageNumber);
+  }
+
+  input.addEventListener("change", goToPage);
+  if (inline) {
+    next = iconButton(
+      toolbar,
+      text("next_page"),
+      () => viewer.nextPage(),
+      entry.icon("chevron-right"),
+    );
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        goToPage();
+      }
+    });
+  } else {
+    element("span", toolbar).textContent = `${text("total")} ${pageCount}`;
+  }
+
+  function update(page) {
+    input.value = String(page);
+    if (inline) {
+      previous.disabled = page <= 1;
+      next.disabled = page >= pageCount;
+    }
+  }
+
+  update(initialPage);
+  return update;
 }
 
 function addSearch(toolbar, eventBus, text, FindState) {

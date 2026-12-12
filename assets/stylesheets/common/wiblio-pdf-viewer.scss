@@ -309,12 +309,30 @@ html.wiblio-pdf-open {
 }
 
 .wiblio-pdf-inline .wiblio-pdf-header > :is(a, button),
-.wiblio-pdf-inline .wiblio-pdf-toolbar > :is(button, input) {
+.wiblio-pdf-inline .wiblio-pdf-toolbar :is(button, input) {
   min-block-size: 2.25rem;
 }
 
+.wiblio-pdf-inline .wiblio-pdf-header button,
+.wiblio-pdf-inline .wiblio-pdf-toolbar button {
+  min-inline-size: 2.25rem;
+}
+
+.wiblio-pdf-page-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .wiblio-pdf-inline .wiblio-pdf-toolbar input[type="number"] {
+  appearance: textfield;
   inline-size: 3.5rem;
+}
+
+.wiblio-pdf-inline input::-webkit-inner-spin-button,
+.wiblio-pdf-inline input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 .wiblio-pdf-inline .wiblio-pdf-workspace {

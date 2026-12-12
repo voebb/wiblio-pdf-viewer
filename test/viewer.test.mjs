@@ -76,10 +76,10 @@ const options = {
     const icon = document.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
     icon.dataset.icon = name;
-    icon.textContent = ({ 'arrow-rotate-left': '↺', 'table-cells': '▦', expand: '⛶', download: '↓', link: '🔗' })[name];
+    icon.textContent = ({ 'arrow-rotate-left': '↺', 'table-cells': '▦', expand: '⛶', 'chevron-left': '‹', 'chevron-right': '›', download: '↓', link: '🔗' })[name];
     return icon;
   },
-  translate: (key, values) => ({ native_viewer: 'Im Browser öffnen', pages: 'Seitenübersicht', fullscreen: 'Vollbild', page: 'Seite', reset_zoom: 'Zurücksetzen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar', copy_page: 'Link zu Seite ' + values?.page + ' kopieren', copied: 'Link kopiert' })[key] || key
+  translate: (key, values) => ({ native_viewer: 'Im Browser öffnen', pages: 'Seitenübersicht', fullscreen: 'Vollbild', page: 'Seite', previous_page: 'Vorherige Seite', next_page: 'Nächste Seite', reset_zoom: 'Zurücksetzen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar', copy_page: 'Link zu Seite ' + values?.page + ' kopieren', copied: 'Link kopiert' })[key] || key
 };
 window.decorate = () => decoratePdfAttachments(cooked, options);
 window.decorate();
@@ -213,7 +213,27 @@ for (const width of [390, 900]) {
       assert.equal(await inline.getByRole("button", { name, exact: true }).count(), 0);
     }
 
+    const inlinePage = inline.getByRole("spinbutton", { name: "Seite" });
+    const previous = inline.getByRole("button", { name: "Vorherige Seite" });
+    const next = inline.getByRole("button", { name: "Nächste Seite" });
+    assert.ok(await inline.getByText("Seite:", { exact: true }).isVisible());
+    assert.equal(await inline.getByText(/^von \d+$/).count(), 0);
+    assert.ok(await previous.isDisabled());
+    await next.click();
+    assert.equal(await inlinePage.inputValue(), "2");
+    await previous.click();
+    assert.equal(await inlinePage.inputValue(), "1");
+    assert.ok(await previous.isDisabled());
+    await inlinePage.fill("8");
+    await inlinePage.press("Enter");
+    assert.equal(await inlinePage.inputValue(), "8");
+    assert.ok(await next.isDisabled());
+
     const toggle = inline.getByRole("button", { name: "Seitenübersicht" });
+    const fullscreen = inline.getByRole("button", { name: "Vollbild" });
+    assert.ok(await toggle.locator('[data-icon="table-cells"]').isVisible());
+    assert.ok(await fullscreen.locator('[data-icon="expand"]').isVisible());
+    assert.equal(await inline.locator(".wiblio-pdf-toolbar-label").count(), 0);
     const overview = inline.getByRole("navigation", { name: "Seitenübersicht" });
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
     assert.equal(await overview.isVisible(), false);
@@ -226,10 +246,7 @@ for (const width of [390, 900]) {
     assert.equal(await overview.isVisible(), false);
     await toggle.click();
     await overview.getByRole("button", { name: "Seite 3", exact: true }).click();
-    const inlinePage = inline.getByRole("spinbutton", { name: "Seite" });
     assert.equal(await inlinePage.inputValue(), "3");
-
-    const fullscreen = inline.getByRole("button", { name: "Vollbild" });
     await fullscreen.click();
     const dialog = viewer(page);
     const fullscreenPage = dialog.getByRole("spinbutton", { name: "Seite" });
