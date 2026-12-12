@@ -1,0 +1,34 @@
+name: Create new d-compat branch
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 0 * * 1" # 00:00 UTC, Monday
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      supported: ${{ steps.check.outputs.supported }}
+    steps:
+      - name: Check that the latest stable Discourse release is supported
+        id: check
+        shell: bash
+        run: |
+          refs=$(git ls-remote --refs --tags https://github.com/discourse/discourse 'refs/tags/v20*')
+          latest=$(sed -nE 's#^.*refs/tags/v([0-9]{4}\.[0-9]+)\.0$#\1#p' <<< "$refs" | sort -V | tail -n 1)
+          supported=false
+          if [[ -n "$latest" && "$(printf '%s\n' 2026.12 "$latest" | sort -V | tail -n 1)" == "$latest" ]]; then
+            supported=true
+          fi
+          echo "supported=$supported" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: release
+    if: needs.release.outputs.supported == 'true'
+    permissions:
+      contents: write
+      actions: write
+    uses: voebb/discourse-workflows/.github/workflows/create-d-compat-branch.yml@main
+    secrets:
+      slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}

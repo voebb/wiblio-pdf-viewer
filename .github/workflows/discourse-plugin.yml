@@ -1,0 +1,40 @@
+name: Discourse Plugin
+
+on:
+  push:
+    branches:
+      - main
+      - "d-compat/*"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    outputs:
+      core_ref: ${{ steps.core.outputs.ref }}
+    steps:
+      - name: Select Discourse Core
+        id: core
+        env:
+          TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
+        shell: bash
+        run: |
+          if [[ "$TARGET_BRANCH" =~ ^d-compat/([0-9]{4}\.[0-9]+)$ ]]; then
+            ref="release/${BASH_REMATCH[1]}"
+            refs=$(git ls-remote --heads https://github.com/discourse/discourse "refs/heads/$ref")
+            if [[ -z "$refs" ]]; then
+              echo "Waiting for Discourse $ref"
+              exit 0
+            fi
+          else
+            ref=latest
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: target
+    if: needs.target.outputs.core_ref != ''
+    uses: discourse/.github/.github/workflows/discourse-plugin.yml@v1
+    with:
+      core_ref: ${{ needs.target.outputs.core_ref }}

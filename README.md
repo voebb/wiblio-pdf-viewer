@@ -8,6 +8,12 @@ Die Komponente ruft PDF-Daten über den bestehenden Discourse-Upload ab. **Herun
 
 Als Plugin in Discourse installieren und die Einstellung `wiblio_pdf_viewer_enabled` aktivieren. Wenn die ältere gleichnamige Theme-Komponente vorhanden ist, diese beim Wechsel vom Wiblio-Theme lösen.
 
+## Discourse-Kompatibilität
+
+Der Viewer setzt Discourse `2026.12.0-latest` oder neuer voraus. Der erste Kompatibilitätszweig ist `d-compat/2026.12`. Bei einem Checkout des Standardzweigs verwendet Discourse den passenden `d-compat/<Jahr>.<Monat>`-Zweig, sobald er am Remote existiert.
+
+Der gemeinsame Wiblio-Workflow für neue Kompatibilitätszweige läuft montags und kann manuell gestartet werden. Er beginnt, sobald Discourse ein stabiles Release ab `2026.12` veröffentlicht hat.
+
 ## Entwicklung
 
 Die Build-Abhängigkeiten für die beiden mitgelieferten PDF.js-Assets stehen im Lockfile. Lizenztexte und Hinweise zu eingebundenen Komponenten liegen in `vendor/`.
