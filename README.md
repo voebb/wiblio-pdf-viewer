@@ -12,7 +12,7 @@ Als Plugin in Discourse installieren und die Einstellung `wiblio_pdf_viewer_enab
 
 Der Viewer setzt Discourse `2026.12.0-latest` oder neuer voraus. Der erste Kompatibilitätszweig ist `d-compat/2026.12`. Bei einem Checkout des Standardzweigs verwendet Discourse den passenden `d-compat/<Jahr>.<Monat>`-Zweig, sobald er am Remote existiert.
 
-Der Workflow für neue Kompatibilitätszweige läuft montags und kann manuell gestartet werden. Er nutzt den offiziellen Discourse-Workflow, sobald ein stabiles Release ab `2026.12` veröffentlicht ist, und startet die Tests für den neuen Zweig.
+Der Kompatibilitätsworkflow läuft montags und kann manuell gestartet werden. Sobald ein stabiles Discourse-Release ab `2026.12` veröffentlicht ist, startet der Workflow die Tests auf dem passenden Kompatibilitätszweig. Fehlt der Zweig, legt ihn der offizielle Discourse-Workflow vorher an.
 
 ## Entwicklung
 

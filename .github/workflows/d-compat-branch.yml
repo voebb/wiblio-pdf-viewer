@@ -1,4 +1,4 @@
-name: Create new d-compat branch
+name: Maintain d-compat branch
 
 on:
   workflow_dispatch:
@@ -13,8 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       branch: ${{ steps.check.outputs.branch }}
+      create_branch: ${{ steps.check.outputs.create_branch }}
     steps:
-      - name: Find a supported Discourse release without a compatibility branch
+      - name: Find the compatibility branch for the latest supported Discourse release
         id: check
         shell: bash
         env:
@@ -27,25 +28,30 @@ jobs:
           fi
           branch="d-compat/$latest"
           existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$branch" --jq '.[].ref')
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
           if ! grep -Fxq "refs/heads/$branch" <<< "$existing"; then
-            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+            echo "create_branch=true" >> "$GITHUB_OUTPUT"
           fi
 
   create:
     needs: release
-    if: needs.release.outputs.branch != ''
+    if: needs.release.outputs.create_branch == 'true'
     permissions:
       contents: write
     uses: discourse/.github/.github/workflows/create-d-compat-branch.yml@v1
 
   test:
     needs: [release, create]
+    if: >-
+      ${{ !cancelled() && needs.release.result == 'success' &&
+          needs.release.outputs.branch != '' &&
+          (needs.release.outputs.create_branch != 'true' || needs.create.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: write
     steps:
-      - name: Test the new branch
+      - name: Test the compatibility branch
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ needs.release.outputs.branch }}
