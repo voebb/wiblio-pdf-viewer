@@ -1,6 +1,6 @@
 const historyKey = "wiblioPdfViewer";
 const hashPattern = /^#wiblio-pdf-(\d+-[a-f0-9]+)(?:-(\d+))?$/;
-const decorated = new WeakMap();
+const decorated = new WeakSet();
 const entries = new Map();
 const assetLoads = new Map();
 let active;
@@ -84,7 +84,7 @@ function syncHistory() {
 
 function pdfLinks(cooked) {
   const links = cooked.querySelectorAll(
-    "a.attachment[href], aside.onebox.pdf h3 a[href]",
+    "a.attachment[href], aside.onebox.pdf a[href]",
   );
   const attachments = [];
   for (const link of links) {
@@ -117,20 +117,18 @@ export function decoratePdfAttachments(cooked, options) {
     return;
   }
   const postUrl = new URL(options.postUrl, location.href);
-  const buttons = pdfLinks(cooked).map(({ link, url }) => {
+  const attachments = pdfLinks(cooked).map(({ link, url }) => {
     const key = `${options.postNumber}-${attachmentKey(url)}`;
-    const name = link.textContent.trim() || "PDF";
-    const entry = { ...options, key, name, postUrl, url: url.href };
-    const trigger = button(
-      cooked,
-      `${options.translate("open")} – ${name}`,
-      () => openViewer(entry),
-      options.translate("open"),
-    );
-    trigger.className = "btn btn-default wiblio-pdf-trigger";
-    trigger.setAttribute("aria-haspopup", "dialog");
-    link.after(trigger);
-    entry.trigger = trigger;
+    const title = link.closest("aside.onebox.pdf")?.querySelector("h3 a");
+    const name = (title || link).textContent.trim() || "PDF";
+    const entry = {
+      ...options,
+      key,
+      name,
+      postUrl,
+      url: url.href,
+      trigger: link,
+    };
     const previousPopup = link.getAttribute("aria-haspopup");
     const openFromLink = (event) => {
       if (
@@ -146,12 +144,11 @@ export function decoratePdfAttachments(cooked, options) {
       event.preventDefault();
       // Discourse's delegated attachment handler can still open the old viewer.
       event.stopPropagation();
-      openViewer({ ...entry, trigger: link });
+      openViewer(entry);
     };
     link.setAttribute("aria-haspopup", "dialog");
     link.addEventListener("click", openFromLink);
     entry.cleanup = () => {
-      trigger.remove();
       link.removeEventListener("click", openFromLink);
       if (previousPopup === null) {
         link.removeAttribute("aria-haspopup");
@@ -159,17 +156,17 @@ export function decoratePdfAttachments(cooked, options) {
         link.setAttribute("aria-haspopup", previousPopup);
       }
     };
-    if (!entries.get(key)?.trigger.isConnected) {
+    if (link === title || !entries.get(key)?.trigger.isConnected) {
       entries.set(key, entry);
     }
     return entry;
   });
-  decorated.set(cooked, buttons);
+  decorated.add(cooked);
   if (hashPattern.test(location.hash)) {
     queueMicrotask(syncHistory);
   }
   return () => {
-    for (const entry of buttons) {
+    for (const entry of attachments) {
       entry.cleanup();
       if (entries.get(entry.key) === entry) {
         entries.delete(entry.key);
@@ -177,6 +174,20 @@ export function decoratePdfAttachments(cooked, options) {
     }
     decorated.delete(cooked);
   };
+}
+
+function nativePdfUrl(address) {
+  const url = new URL(address);
+  if (
+    url.origin === location.origin &&
+    /\/(?:uploads|secure-uploads)\//.test(url.pathname)
+  ) {
+    url.searchParams.delete("dl");
+    if (url.pathname.includes("/uploads/short-url/")) {
+      url.searchParams.set("wiblio_pdf_native", "1");
+    }
+  }
+  return url.href;
 }
 
 function openViewer(entry, page = 1, fromAddress = false) {
@@ -309,7 +320,13 @@ function openViewer(entry, page = 1, fromAddress = false) {
     })
     .catch(() => {
       if (dialog.isConnected) {
-        status.textContent = text("failed");
+        status.textContent = `${text("failed")} `;
+        const fallback = element("a", status, {
+          href: nativePdfUrl(entry.url),
+          target: "_blank",
+          rel: "noopener",
+        });
+        fallback.textContent = text("native_viewer");
       }
     });
 }

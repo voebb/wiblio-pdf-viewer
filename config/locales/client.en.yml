@@ -1,7 +1,7 @@
 en:
   js:
     wiblio_pdf_viewer:
-      open: Open PDF
+      native_viewer: Open in browser
       back: Back to post
       download: Download
       pages: Page thumbnails
@@ -15,7 +15,7 @@ en:
       next_match: Next match
       no_match: No matches
       loading: Loading PDF…
-      failed: This PDF could not be displayed here. You can open the download instead.
+      failed: This PDF could not be displayed here.
       copy: Copy link to page
       copied: Link copied
       copy_failed: The link could not be copied.

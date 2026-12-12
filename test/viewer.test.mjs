@@ -43,6 +43,9 @@ const original = document.querySelector('.cooked');
 const detached = document.implementation.createHTMLDocument('detached');
 detached.body.innerHTML = original.outerHTML;
 const cooked = params.has('detached') ? detached.querySelector('.cooked') : original;
+if (params.has('onebox')) {
+  cooked.innerHTML = '<aside class="onebox pdf"><a href="/uploads/short-url/test.pdf"><span class="pdf-onebox-logo">PDF</span></a><h3><a href="/uploads/short-url/test.pdf">Handbuch.pdf</a></h3></aside>';
+}
 if (params.has('scan')) {
   cooked.querySelector('a').href = '/uploads/short-url/scan.pdf';
 }
@@ -52,7 +55,7 @@ if (params.has('denied')) {
 if (params.has('more')) {
   cooked.insertAdjacentHTML('afterbegin', '<a class="attachment" href="/uploads/short-url/another.pdf">Another.pdf</a>');
 }
-const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/public/javascripts/pdf-reader.js', workerUrl: '/public/javascripts/pdf-worker.js', translate: (key) => ({ open: 'PDF öffnen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
+const options = { postNumber: 2, postUrl: '/t/beispiel/57/2', libraryUrl: '/public/javascripts/pdf-reader.js', workerUrl: '/public/javascripts/pdf-worker.js', translate: (key) => ({ native_viewer: 'Im Browser öffnen', back: 'Zurück zum Beitrag', download: 'Herunterladen', failed: 'PDF nicht verfügbar' })[key] || key };
 window.decorate = () => decoratePdfAttachments(cooked, options);
 window.decorate();
 window.legacyAttachmentClicks = 0;
@@ -126,17 +129,18 @@ async function openTopic(t, suffix = "") {
   return page;
 }
 
-const openButton = (page) => page.getByRole("button", { name: /PDF öffnen/ });
+const fileLink = (page) =>
+  page.getByRole("link", { name: "Handbuch.pdf", exact: true });
 const viewer = (page) => page.getByRole("dialog");
 
 async function openReader(page) {
-  await openButton(page).click({ timeout: 3000 });
+  await fileLink(page).click({ timeout: 3000 });
   await viewer(page).waitFor({ state: "visible", timeout: 3000 });
 }
 
-test("decorates an existing PDF once and preserves its original download", async (t) => {
+test("the original attachment link is the sole entry point and retains its URL", async (t) => {
   const page = await openTopic(t);
-  await openButton(page).waitFor({ timeout: 2500 });
+  await fileLink(page).waitFor({ timeout: 2500 });
   assert.equal(
     await page
       .locator('script[src="/public/javascripts/pdf-reader.js"]')
@@ -144,32 +148,37 @@ test("decorates an existing PDF once and preserves its original download", async
     0,
   );
   await page.evaluate(() => window.decorate());
-  assert.equal(await openButton(page).count(), 1);
+  assert.equal(await fileLink(page).count(), 1);
+  assert.equal(await page.locator(".cooked button").count(), 0);
   assert.equal(
     await page.getByRole("link", { name: "Handbuch.pdf" }).getAttribute("href"),
     "/uploads/short-url/test.pdf",
   );
 });
 
-test("renders an actual PDF and returns to the opening button with browser back", async (t) => {
+test("renders an actual PDF and restores focus to its link with browser back", async (t) => {
   const page = await openTopic(t);
   await openReader(page);
   const canvas = viewer(page).locator(".page canvas").first();
   await canvas.waitFor({ timeout: 12000 });
   assert.ok(await canvas.evaluate((el) => el.width > 100));
+  assert.equal(
+    await viewer(page).getByRole("link", { name: "Im Browser öffnen" }).count(),
+    0,
+  );
   assert.match(new URL(page.url()).hash, /^#wiblio-pdf-2-[a-f0-9]+$/);
   await page.goBack();
   await viewer(page).waitFor({ state: "hidden" });
   assert.equal(
     await page.evaluate(() => document.activeElement.textContent),
-    "PDF öffnen",
+    "Handbuch.pdf",
   );
   assert.equal(new URL(page.url()).pathname, "/t/beispiel/57/2");
 });
 
 test("Esc and the visible return control restore the scroll position", async (t) => {
   const page = await openTopic(t);
-  await openButton(page).waitFor({ timeout: 2500 });
+  await fileLink(page).waitFor({ timeout: 2500 });
   await page.evaluate(() => window.scrollTo(0, 932));
   await openReader(page);
   await page.keyboard.press("Escape");
@@ -271,4 +280,26 @@ test("opens the viewer from the file name before the legacy attachment handler a
   await file.click({ modifiers: ["Control"] });
   assert.equal(await page.evaluate(() => window.legacyAttachmentClicks), 1);
   assert.equal(await viewer(page).count(), 0);
+});
+
+test("offers the native viewer only after the Wiblio reader cannot load", async (t) => {
+  const page = await openTopic(t);
+  await page.route("**/pdf-reader.js", (route) => route.abort());
+  await openReader(page);
+  const fallback = viewer(page).getByRole("link", {
+    name: "Im Browser öffnen",
+  });
+  await fallback.waitFor({ timeout: 2500 });
+  const url = new URL(await fallback.getAttribute("href"));
+  assert.equal(url.pathname, "/uploads/short-url/test.pdf");
+  assert.equal(url.searchParams.get("wiblio_pdf_native"), "1");
+  assert.equal(url.searchParams.get("dl"), null);
+});
+
+test("opens the Wiblio viewer from the icon already present in a PDF preview", async (t) => {
+  const page = await openTopic(t, "?onebox=1");
+  await page.locator(".pdf-onebox-logo").click();
+  await viewer(page)
+    .getByRole("heading", { name: "Handbuch.pdf" })
+    .waitFor({ timeout: 2500 });
 });

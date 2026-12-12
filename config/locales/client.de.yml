@@ -1,7 +1,7 @@
 de:
   js:
     wiblio_pdf_viewer:
-      open: PDF öffnen
+      native_viewer: Im Browser öffnen
       back: Zurück zum Beitrag
       download: Herunterladen
       pages: Seitenübersicht
@@ -15,7 +15,7 @@ de:
       next_match: Nächster Treffer
       no_match: Keine Treffer
       loading: PDF wird geladen …
-      failed: Dieses PDF lässt sich hier gerade nicht anzeigen. Du kannst es über den Download öffnen.
+      failed: Dieses PDF lässt sich hier gerade nicht anzeigen.
       copy: Link zur Seite kopieren
       copied: Link kopiert
       copy_failed: Der Link konnte nicht kopiert werden.

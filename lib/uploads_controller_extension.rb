@@ -44,7 +44,8 @@ module WiblioPdfViewer
     end
 
     def wiblio_browser_navigation?
-      request.get? && !force_download? && request.headers["Sec-Fetch-Dest"] == "document" &&
+      request.get? && !force_download? && params[:wiblio_pdf_native] != "1" &&
+        request.headers["Sec-Fetch-Dest"] == "document" &&
         request.headers["Sec-Fetch-Mode"] == "navigate"
     end
 

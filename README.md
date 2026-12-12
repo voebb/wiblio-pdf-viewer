@@ -1,8 +1,8 @@
 # Wiblio PDF Viewer
 
-Das Discourse-Plugin öffnet PDF-Anhänge über den Dateinamen oder **PDF öffnen**. Direkt im Browser aufgerufene PDF-Kurzlinks führen zum zugehörigen Beitrag und starten den Vollbild-Viewer. Voraussetzung ist ein Beitrag, den das aktuelle Konto sehen darf. Der Viewer bietet Suche, Zoom, Seitenminiaturen und Links zu einzelnen Seiten. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen ihn.
+Das Discourse-Plugin öffnet PDF-Anhänge über den Dateinamen. Direkt im Browser aufgerufene PDF-Kurzlinks führen zum zugehörigen Beitrag und starten den Vollbild-Viewer. Voraussetzung ist ein Beitrag, den das aktuelle Konto sehen darf. Der Viewer bietet Suche, Zoom, Seitenminiaturen und Links zu einzelnen Seiten. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen ihn.
 
-Die Komponente ruft PDF-Daten über den bestehenden Discourse-Upload ab. **Herunterladen** verwendet den Discourse-Parameter `dl=1`. Die normalen Zugriffsprüfungen für Uploads greifen auch bei direkten Links.
+Die Komponente ruft PDF-Daten über den bestehenden Discourse-Upload ab. **Herunterladen** verwendet den Discourse-Parameter `dl=1`. Bei einem Ladefehler bietet **Im Browser öffnen** den nativen PDF-Viewer an. Die Discourse-Zugriffsprüfungen gelten auch für direkte Links.
 
 ## Installation
 

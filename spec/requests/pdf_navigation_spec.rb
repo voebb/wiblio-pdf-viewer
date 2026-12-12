@@ -64,6 +64,16 @@ RSpec.describe "Wiblio PDF short upload navigation" do
     expect(response.headers["Content-Disposition"]).to start_with("attachment")
   end
 
+  it "serves the inline PDF for the explicit native fallback" do
+    reference_pdf_in
+
+    get upload.short_path, params: { wiblio_pdf_native: "1" }, headers: navigation
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq("application/pdf")
+    expect(response.headers["Content-Disposition"]).to start_with("inline")
+  end
+
   it "does not redirect a PDF embedded in an iframe" do
     reference_pdf_in
 
