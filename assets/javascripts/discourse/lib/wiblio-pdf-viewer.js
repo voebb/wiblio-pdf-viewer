@@ -58,6 +58,85 @@ function loadReaderAsset(url) {
   return assetLoads.get(url);
 }
 
+function loadPdfDocument(entry, options = {}) {
+  const { getDocument, GlobalWorkerOptions, BinaryDataFactory } =
+    globalThis.WiblioPdfJs;
+  GlobalWorkerOptions.workerSrc = entry.workerUrl;
+  return getDocument({
+    url: entry.url,
+    isEvalSupported: false,
+    useWasm: false,
+    BinaryDataFactory,
+    ...options,
+  });
+}
+
+function renderPageCanvas(page, canvas, scale) {
+  const viewport = page.getViewport({ scale });
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  return page.render({ canvas, viewport }).promise;
+}
+
+function observePostPreview(entry) {
+  const link = entry.trigger;
+  let loading;
+  let preview;
+  let disposed = false;
+
+  function releaseDocument() {
+    const task = loading;
+    loading = undefined;
+    task?.destroy().catch(() => {});
+  }
+
+  const observer = new IntersectionObserver(async (changes) => {
+    if (!changes.some((change) => change.isIntersecting)) {
+      return;
+    }
+    observer.disconnect();
+
+    try {
+      await loadReaderAsset(entry.libraryUrl);
+      if (disposed || !link.isConnected) {
+        return;
+      }
+
+      loading = loadPdfDocument(entry, {
+        disableAutoFetch: true,
+        disableStream: true,
+      });
+      const pdf = await loading.promise;
+      const firstPage = await pdf.getPage(1);
+      const size = firstPage.getViewport({ scale: 1 });
+      const scale = 160 / Math.max(size.width, size.height);
+      const density = Math.min(window.devicePixelRatio || 1, 2);
+      const canvas = document.createElement("canvas");
+      canvas.className = "wiblio-pdf-post-preview";
+      canvas.setAttribute("aria-hidden", "true");
+      canvas.style.width = `${Math.ceil(size.width * scale)}px`;
+      await renderPageCanvas(firstPage, canvas, scale * density);
+
+      if (!disposed && link.isConnected) {
+        preview = canvas;
+        link.prepend(preview);
+      }
+    } catch {
+      // The original link stays available if the first page cannot be rendered.
+    } finally {
+      releaseDocument();
+    }
+  });
+  observer.observe(link);
+
+  return () => {
+    disposed = true;
+    observer.disconnect();
+    releaseDocument();
+    preview?.remove();
+  };
+}
+
 function attachmentKey(url) {
   // The fingerprint stays valid when other attachments in the post are reordered.
   let hash = 0xcbf29ce484222325n;
@@ -131,7 +210,9 @@ export function decoratePdfAttachments(cooked, options) {
   const postUrl = new URL(options.postUrl, location.href);
   const attachments = pdfLinks(cooked).map(({ link, url }) => {
     const key = `${options.postNumber}-${attachmentKey(url)}`;
-    const title = link.closest("aside.onebox.pdf")?.querySelector("h3 a");
+    const onebox = link.closest("aside.onebox.pdf");
+    const title = onebox?.querySelector("h3 a");
+    const logoLink = onebox?.querySelector(".pdf-onebox-logo")?.closest("a");
     const name = (title || link).textContent.trim() || "PDF";
     const entry = {
       ...options,
@@ -160,7 +241,14 @@ export function decoratePdfAttachments(cooked, options) {
     };
     link.setAttribute("aria-haspopup", "dialog");
     link.addEventListener("click", openFromLink);
+    const stopPreview =
+      url.origin === location.origin &&
+      /\/(?:uploads|secure-uploads)\//.test(url.pathname) &&
+      (!onebox || link === (logoLink || title))
+        ? observePostPreview(entry)
+        : undefined;
     entry.cleanup = () => {
+      stopPreview?.();
       link.removeEventListener("click", openFromLink);
       if (previousPopup === null) {
         link.removeAttribute("aria-haspopup");
@@ -368,19 +456,15 @@ async function loadReader(
     AnnotationMode,
     EventBus,
     FindState,
-    getDocument,
-    GlobalWorkerOptions,
     LinkTarget,
     PDFFindController,
     PDFLinkService,
     PDFViewer,
     viewerStyles,
-    BinaryDataFactory,
   } = globalThis.WiblioPdfJs;
   document.adoptedStyleSheets = [
     ...new Set([...document.adoptedStyleSheets, viewerStyles]),
   ];
-  GlobalWorkerOptions.workerSrc = entry.workerUrl;
   const eventBus = new EventBus();
   const linkService = new PDFLinkService({
     eventBus,
@@ -396,12 +480,7 @@ async function loadReader(
     annotationMode: AnnotationMode.ENABLE,
   });
   linkService.setViewer(viewer);
-  const loading = getDocument({
-    url: entry.url,
-    isEvalSupported: false,
-    useWasm: false,
-    BinaryDataFactory,
-  });
+  const loading = loadPdfDocument(entry);
   const dialog = container.closest("dialog");
   const abort = new MutationObserver(() => {
     if (!dialog.isConnected) {
@@ -615,12 +694,8 @@ async function loadReader(
             return;
           }
           const canvas = element("canvas", thumb, { "aria-hidden": "true" });
-          const viewport = pdfPage.getViewport({
-            scale: 72 / pdfPage.getViewport({ scale: 1 }).width,
-          });
-          canvas.width = Math.ceil(viewport.width);
-          canvas.height = Math.ceil(viewport.height);
-          return pdfPage.render({ canvas, viewport }).promise;
+          const scale = 72 / pdfPage.getViewport({ scale: 1 }).width;
+          return renderPageCanvas(pdfPage, canvas, scale);
         })
         .catch(() => {});
     }

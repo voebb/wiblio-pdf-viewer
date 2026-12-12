@@ -185,6 +185,47 @@ test("the original attachment link is the sole entry point and retains its URL",
   );
 });
 
+test("renders a lazy first-page preview inside the original PDF link", async (t) => {
+  const page = await openTopic(t, "?scan=1&detached=1");
+  const file = fileLink(page);
+  await file.waitFor({ timeout: 2500 });
+  assert.equal(await page.locator('script[src="/public/javascripts/pdf-reader.js"]').count(), 0);
+
+  await file.scrollIntoViewIfNeeded();
+  const preview = file.locator("canvas.wiblio-pdf-post-preview");
+  await preview.waitFor({ timeout: 6000 });
+  assert.ok(await preview.evaluate((canvas) => {
+    const pixel = canvas.getContext("2d").getImageData(
+      Math.floor(canvas.width / 2),
+      Math.floor(canvas.height / 2),
+      1,
+      1,
+    ).data;
+    return pixel[0] < 16 && pixel[3] === 255;
+  }));
+  assert.ok((await preview.boundingBox()).height <= 164);
+  assert.equal(await file.count(), 1);
+  assert.equal(await page.locator(".cooked a").count(), 2);
+
+  await preview.click();
+  await viewer(page).getByRole("heading", { name: "Handbuch.pdf" }).waitFor();
+  await page.keyboard.press("Escape");
+  await viewer(page).waitFor({ state: "hidden" });
+  assert.ok(await file.evaluate((link) => document.activeElement === link));
+});
+
+test("replaces the onebox PDF icon with a preview in its existing link", async (t) => {
+  const page = await openTopic(t, "?onebox=1", 900);
+  await fileLink(page).scrollIntoViewIfNeeded();
+  const box = page.locator("aside.onebox.pdf");
+  const preview = box.locator("a > canvas.wiblio-pdf-post-preview");
+  await preview.waitFor({ timeout: 6000 });
+  assert.equal(await box.locator("a").count(), 2);
+  assert.equal(await box.locator(".pdf-onebox-logo").isVisible(), false);
+  await preview.click();
+  await viewer(page).getByRole("heading", { name: "Handbuch.pdf" }).waitFor();
+});
+
 test("renders an actual PDF and restores focus to its link with browser back", async (t) => {
   const page = await openTopic(t);
   await openReader(page);
@@ -271,6 +312,10 @@ test("renders a black sample from a CCITT scanned PDF", async (t) => {
 
 test("a denied attachment stays denied and the return and original download remain available", async (t) => {
   const page = await openTopic(t, "?denied=1");
+  const response = page.waitForResponse("**/secure-uploads/original/denied.pdf");
+  await fileLink(page).scrollIntoViewIfNeeded();
+  assert.equal((await response).status(), 403);
+  assert.equal(await fileLink(page).locator("canvas").count(), 0);
   await openReader(page);
   await viewer(page)
     .getByText("PDF nicht verfügbar")

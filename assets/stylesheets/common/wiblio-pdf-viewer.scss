@@ -274,3 +274,33 @@ html.wiblio-pdf-open {
     margin-inline-start: auto;
   }
 }
+
+.wiblio-pdf-post-preview {
+  box-sizing: border-box;
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--primary-low, #d6dde4);
+  border-radius: 0.25rem;
+  background: #fff;
+}
+
+.cooked a.attachment:has(> .wiblio-pdf-post-preview) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.cooked a.attachment:has(> .wiblio-pdf-post-preview)::before,
+.onebox.pdf .wiblio-pdf-post-preview + .pdf-onebox-logo {
+  display: none;
+}
+
+.onebox.pdf .wiblio-pdf-post-preview {
+  float: inline-start;
+  margin-inline-end: 0.65em;
+}
