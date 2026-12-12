@@ -6,13 +6,19 @@ Die Komponente ruft PDF-Daten über den bestehenden Discourse-Upload ab. **Herun
 
 ## Installation
 
-Als Plugin in Discourse installieren und die Einstellung `wiblio_pdf_viewer_enabled` aktivieren. Wenn die ältere gleichnamige Theme-Komponente vorhanden ist, diese beim Wechsel vom Wiblio-Theme lösen.
+Das Plugin aus dem [VÖBB-Repository](https://github.com/voebb/wiblio-pdf-viewer) installieren. Für einen lokalen Discourse-Checkout im Discourse-Verzeichnis ausführen:
+
+```sh
+git clone https://github.com/voebb/wiblio-pdf-viewer.git plugins/wiblio-pdf-viewer
+```
+
+Discourse neu starten und die Einstellung `wiblio_pdf_viewer_enabled` aktivieren. Wenn die ältere gleichnamige Theme-Komponente vorhanden ist, diese beim Wechsel vom Wiblio-Theme lösen.
 
 ## Discourse-Kompatibilität
 
 Der Viewer setzt Discourse `2026.12.0-latest` oder neuer voraus. Der erste Kompatibilitätszweig ist `d-compat/2026.12`. Bei einem Checkout des Standardzweigs verwendet Discourse den passenden `d-compat/<Jahr>.<Monat>`-Zweig, sobald er am Remote existiert.
 
-Der Kompatibilitätsworkflow läuft montags und kann manuell gestartet werden. Sobald ein stabiles Discourse-Release ab `2026.12` veröffentlicht ist, startet der Workflow die Tests auf dem passenden Kompatibilitätszweig. Fehlt der Zweig, legt ihn der offizielle Discourse-Workflow vorher an.
+Der [Kompatibilitätsworkflow](.github/workflows/d-compat-branch.yml) läuft montags und kann manuell gestartet werden. Sobald ein stabiles Discourse-Release ab `2026.12` veröffentlicht ist, startet der Workflow die Tests auf dem passenden Kompatibilitätszweig. Fehlt der Zweig, legt ihn der offizielle Discourse-Workflow vorher an.
 
 ## Entwicklung
 
@@ -25,6 +31,6 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-Die CI führt die Browser-Tests mit Chromium und Firefox aus und vergleicht die neu gebauten PDF.js-Assets mit den eingecheckten Dateien. Mit `WIBLIO_BROWSER=firefox npm test` lässt sich Firefox lokal auswählen.
+Der [Plugin-Workflow](.github/workflows/discourse-plugin.yml) führt die Browser-Tests mit Chromium und Firefox aus und vergleicht die neu gebauten PDF.js-Assets mit den eingecheckten Dateien. Mit `WIBLIO_BROWSER=firefox npm test` lässt sich Firefox lokal auswählen.
 
 Den Rails-Request-Test im Discourse-Checkout über `bin/rspec plugins/wiblio-pdf-viewer/spec/requests/pdf_navigation_spec.rb` ausführen. Der Systemtest unter `spec/system/pdf_viewer_spec.rb` prüft die Leiste im echten Discourse-Beitrag und die Rückkehr aus dem Vollbild. `WIBLIO_CHROME` kann auf ein vorhandenes Chromium zeigen. In `codex-lokal` liegen die gemeinsamen Chromium-Bibliotheken unter `$HOME/code/wiblio-umbau/.chat-browser/libs/usr/lib/x86_64-linux-gnu`.
