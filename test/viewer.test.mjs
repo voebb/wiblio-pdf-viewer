@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright";
+import { chromium, firefox } from "playwright";
+
+const browserName = process.env.WIBLIO_BROWSER ?? "chromium";
+const browserTypes = { chromium, firefox };
+assert.ok(Object.hasOwn(browserTypes, browserName), "Choose chromium or firefox");
 
 let server;
 let browser;
@@ -144,10 +148,10 @@ before(async () => {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({
-    executablePath: process.env.WIBLIO_CHROME,
-    args: ["--no-sandbox"],
-  });
+  const options = browserName === "chromium"
+    ? { executablePath: process.env.WIBLIO_CHROME, args: ["--no-sandbox"] }
+    : {};
+  browser = await browserTypes[browserName].launch(options);
 });
 
 after(async () => {
@@ -610,9 +614,16 @@ test("mobile uses a transparent horizontal bottom overlay and compact toolbar ic
 for (const width of [390, 900]) {
   test(`copies the selected thumbnail link with a toast at ${width}px`, async (t) => {
     const page = await openTopic(t, "?multi=1", width);
-    await page
-      .context()
-      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    if (browserName === "chromium") {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    }
+    await page.evaluate(() => {
+      const writeText = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = async (text) => {
+        await writeText(text);
+        window.copiedPageLink = text;
+      };
+    });
     await openReader(page);
     const reader = viewer(page);
     await reader.getByRole("button", { name: "Seitenübersicht" }).click();
@@ -639,13 +650,13 @@ for (const width of [390, 900]) {
     assert.ok(numberBox.x < copyBox.x);
     assert.ok(numberBox.y >= previewBox.y + previewBox.height);
     await copy.click();
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(copied, /\/t\/beispiel\/57\/2#wiblio-pdf-2-[a-f0-9]+-2$/);
     assert.equal(await reader.getByRole("spinbutton").inputValue(), "1");
     const toast = reader
       .getByRole("status")
       .filter({ hasText: "Link kopiert" });
     await toast.waitFor({ timeout: 2500 });
+    const copied = await page.evaluate(() => window.copiedPageLink);
+    assert.match(copied, /\/t\/beispiel\/57\/2#wiblio-pdf-2-[a-f0-9]+-2$/);
     assert.equal(
       await toast.evaluate((node) => getComputedStyle(node).position),
       "absolute",

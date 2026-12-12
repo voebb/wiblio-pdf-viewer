@@ -7,35 +7,79 @@ on:
       - "d-compat/*"
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
 
 jobs:
+  browser:
+    name: Browser (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Verify the bundled PDF.js assets
+        run: |
+          npm run build:assets
+          git diff --exit-code -- public/javascripts vendor
+      - name: Install Playwright browser
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: npx playwright install --with-deps "$BROWSER"
+      - name: Test the PDF viewer
+        env:
+          WIBLIO_BROWSER: ${{ matrix.browser }}
+        run: npm test
+
   target:
     runs-on: ubuntu-latest
     outputs:
-      core_ref: ${{ steps.core.outputs.ref }}
+      core_refs: ${{ steps.core.outputs.refs }}
     steps:
-      - name: Select Discourse Core
+      - name: Select Discourse Core versions
         id: core
         env:
           TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
         shell: bash
         run: |
+          upstream=https://github.com/discourse/discourse
           if [[ "$TARGET_BRANCH" =~ ^d-compat/([0-9]{4}\.[0-9]+)$ ]]; then
             ref="release/${BASH_REMATCH[1]}"
-            refs=$(git ls-remote --heads https://github.com/discourse/discourse "refs/heads/$ref")
-            if [[ -z "$refs" ]]; then
+            branches=$(git ls-remote --heads "$upstream" "refs/heads/$ref")
+            if [[ -z "$branches" ]]; then
               echo "Waiting for Discourse $ref"
-              exit 0
+              echo 'refs=[]' >> "$GITHUB_OUTPUT"
+            else
+              printf 'refs=["%s"]\n' "$ref" >> "$GITHUB_OUTPUT"
             fi
           else
-            ref=latest
+            refs=$(git ls-remote --refs --tags "$upstream" 'refs/tags/v20*')
+            latest=$(sed -nE 's#^.*refs/tags/v([0-9]{4}\.[0-9]+)\.0$#\1#p' <<< "$refs" | sort -V | tail -n 1)
+            if [[ -n "$latest" && "$(printf '%s\n' 2026.12 "$latest" | sort -V | tail -n 1)" == "$latest" ]]; then
+              echo 'refs=["latest","release"]' >> "$GITHUB_OUTPUT"
+            else
+              echo 'refs=["latest"]' >> "$GITHUB_OUTPUT"
+            fi
           fi
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
 
   ci:
     needs: target
-    if: needs.target.outputs.core_ref != ''
+    if: needs.target.outputs.core_refs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        core_ref: ${{ fromJSON(needs.target.outputs.core_refs) }}
     uses: discourse/.github/.github/workflows/discourse-plugin.yml@v1
     with:
-      core_ref: ${{ needs.target.outputs.core_ref }}
+      core_ref: ${{ matrix.core_ref }}
       skip_linting: true # The plugin has no standalone Gemfile.

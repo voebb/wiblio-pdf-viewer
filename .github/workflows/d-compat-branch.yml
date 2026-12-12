@@ -3,32 +3,50 @@ name: Create new d-compat branch
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 0 * * 1" # 00:00 UTC, Monday
+    - cron: "0 0 * * 1"
+
+permissions:
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
     outputs:
-      supported: ${{ steps.check.outputs.supported }}
+      branch: ${{ steps.check.outputs.branch }}
     steps:
-      - name: Check that the latest stable Discourse release is supported
+      - name: Find a supported Discourse release without a compatibility branch
         id: check
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           refs=$(git ls-remote --refs --tags https://github.com/discourse/discourse 'refs/tags/v20*')
           latest=$(sed -nE 's#^.*refs/tags/v([0-9]{4}\.[0-9]+)\.0$#\1#p' <<< "$refs" | sort -V | tail -n 1)
-          supported=false
-          if [[ -n "$latest" && "$(printf '%s\n' 2026.12 "$latest" | sort -V | tail -n 1)" == "$latest" ]]; then
-            supported=true
+          if [[ -z "$latest" || "$(printf '%s\n' 2026.12 "$latest" | sort -V | tail -n 1)" != "$latest" ]]; then
+            exit 0
           fi
-          echo "supported=$supported" >> "$GITHUB_OUTPUT"
+          branch="d-compat/$latest"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$branch" --jq '.[].ref')
+          if ! grep -Fxq "refs/heads/$branch" <<< "$existing"; then
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          fi
 
-  run:
+  create:
     needs: release
-    if: needs.release.outputs.supported == 'true'
+    if: needs.release.outputs.branch != ''
     permissions:
       contents: write
+    uses: discourse/.github/.github/workflows/create-d-compat-branch.yml@v1
+
+  test:
+    needs: [release, create]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       actions: write
-    uses: voebb/discourse-workflows/.github/workflows/create-d-compat-branch.yml@main
-    secrets:
-      slack_webhook_url: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - name: Test the new branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.release.outputs.branch }}
+        run: gh workflow run discourse-plugin.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"

@@ -12,7 +12,7 @@ Als Plugin in Discourse installieren und die Einstellung `wiblio_pdf_viewer_enab
 
 Der Viewer setzt Discourse `2026.12.0-latest` oder neuer voraus. Der erste Kompatibilitätszweig ist `d-compat/2026.12`. Bei einem Checkout des Standardzweigs verwendet Discourse den passenden `d-compat/<Jahr>.<Monat>`-Zweig, sobald er am Remote existiert.
 
-Der gemeinsame Wiblio-Workflow für neue Kompatibilitätszweige läuft montags und kann manuell gestartet werden. Er beginnt, sobald Discourse ein stabiles Release ab `2026.12` veröffentlicht hat.
+Der Workflow für neue Kompatibilitätszweige läuft montags und kann manuell gestartet werden. Er nutzt den offiziellen Discourse-Workflow, sobald ein stabiles Release ab `2026.12` veröffentlicht ist, und startet die Tests für den neuen Zweig.
 
 ## Entwicklung
 
@@ -25,4 +25,6 @@ npx playwright install chromium --only-shell
 npm test
 ```
 
-Den Rails-Request-Test im Discourse-Checkout über `bin/rspec plugins/wiblio-pdf-viewer/spec/requests/pdf_navigation_spec.rb` ausführen. `WIBLIO_CHROME` kann auf ein vorhandenes Chromium zeigen. In `codex-lokal` liegen die gemeinsamen Chromium-Bibliotheken unter `$HOME/code/wiblio-umbau/.chat-browser/libs/usr/lib/x86_64-linux-gnu`.
+Die CI führt die Browser-Tests mit Chromium und Firefox aus und vergleicht die neu gebauten PDF.js-Assets mit den eingecheckten Dateien. Mit `WIBLIO_BROWSER=firefox npm test` lässt sich Firefox lokal auswählen.
+
+Den Rails-Request-Test im Discourse-Checkout über `bin/rspec plugins/wiblio-pdf-viewer/spec/requests/pdf_navigation_spec.rb` ausführen. Der Systemtest unter `spec/system/pdf_viewer_spec.rb` prüft die Leiste im echten Discourse-Beitrag und die Rückkehr aus dem Vollbild. `WIBLIO_CHROME` kann auf ein vorhandenes Chromium zeigen. In `codex-lokal` liegen die gemeinsamen Chromium-Bibliotheken unter `$HOME/code/wiblio-umbau/.chat-browser/libs/usr/lib/x86_64-linux-gnu`.
