@@ -2,7 +2,9 @@
 
 Das Discourse-Plugin zeigt hochgeladene PDFs in einem eingebetteten Viewer über die Beitragsbreite. Im Beitrag gibt es Seitenwahl, eine aufklappbare Seitenübersicht und **Vollbild**. Suche und Zoom stehen im Vollbild zur Verfügung. Direkt im Browser aufgerufene PDF-Kurzlinks führen zum zugehörigen Beitrag und starten den Vollbild-Viewer. Voraussetzung ist ein Beitrag, den das aktuelle Konto sehen darf. Der Viewer bietet Suche, Zoom, Seitenminiaturen und Links zu einzelnen Seiten. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen ihn.
 
-Die Komponente ruft PDF-Daten über den bestehenden Discourse-Upload ab. **Herunterladen** verwendet den Discourse-Parameter `dl=1`. Bei einem Ladefehler bietet **Im Browser öffnen** den nativen PDF-Viewer an. Die Discourse-Zugriffsprüfungen gelten auch für direkte Links.
+Auch geschützte PDF-Anhänge einer Wiblio-Community erscheinen direkt im Beitrag. Der Link muss als Anhang mit dem Dateinamen einschließlich `.pdf` beschriftet sein. Die Vorschau lädt das Dokument über die ursprüngliche Community-Adresse. Bei fehlendem Zugriff bleibt der Link sichtbar und die Vorschau entfällt.
+
+Für reguläre Anhänge ruft die Komponente PDF-Daten über den bestehenden Discourse-Upload ab. **Herunterladen** verwendet den Discourse-Parameter `dl=1`. Bei einem Ladefehler bietet **Im Browser öffnen** den nativen PDF-Viewer an. Die Discourse-Zugriffsprüfungen gelten auch für direkte Links.
 
 ## Installation
 
