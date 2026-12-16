@@ -1,4 +1,4 @@
-plugins:
+wiblio_pdf_viewer:
   wiblio_pdf_viewer_enabled:
     default: false
     client: true
