@@ -1,4 +1,9 @@
 en:
+  admin_js:
+    admin:
+      site_settings:
+        categories:
+          wiblio_pdf_viewer: "Wiblio PDF Viewer"
   js:
     wiblio_pdf_viewer:
       native_viewer: Open in browser
