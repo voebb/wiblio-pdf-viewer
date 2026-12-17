@@ -5,8 +5,14 @@ on:
     branches:
       - main
       - "d-compat/*"
+      - "integration/*"
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate_core:
+        required: true
+        type: string
   schedule:
     - cron: "0 4 * * 1"
 
@@ -49,11 +55,15 @@ jobs:
       - name: Select Discourse Core versions
         id: core
         env:
+          CANDIDATE: ${{ inputs.candidate_core }}
           TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
         shell: bash
         run: |
           upstream=https://github.com/discourse/discourse
-          if [[ "$TARGET_BRANCH" =~ ^d-compat/([0-9]{4}\.[0-9]+)$ ]]; then
+          if [[ -n "$CANDIDATE" ]]; then
+            [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            printf 'refs=["%s"]\n' "$CANDIDATE" >> "$GITHUB_OUTPUT"
+          elif [[ "$TARGET_BRANCH" =~ ^d-compat/([0-9]{4}\.[0-9]+)$ ]]; then
             ref="release/${BASH_REMATCH[1]}"
             branches=$(git ls-remote --heads "$upstream" "refs/heads/$ref")
             if [[ -z "$branches" ]]; then

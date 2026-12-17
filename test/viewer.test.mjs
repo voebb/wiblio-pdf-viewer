@@ -63,6 +63,9 @@ if (params.has('onebox')) {
 if (params.has('multi')) {
   cooked.querySelector('a').href = '/uploads/short-url/multiple.pdf';
 }
+if (params.has('handout')) {
+  cooked.querySelector('a').href = '/zlb-community/c/7/handouts/36';
+}
 if (params.has('scan')) {
   cooked.querySelector('a').href = '/uploads/short-url/scan.pdf';
 }
@@ -122,6 +125,13 @@ before(async () => {
             ? makePdf(false, 8)
             : pdf,
       );
+    } else if (path === "/zlb-community/c/7/handouts/36") {
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": 'attachment; filename="Handbuch.pdf"',
+        "Cache-Control": "private, no-store",
+      });
+      res.end(makePdf(false, 3));
     } else if (path === "/secure-uploads/original/denied.pdf") {
       res.writeHead(403).end();
     } else if (path.startsWith("/t/")) {
@@ -301,6 +311,24 @@ for (const width of [390, 900]) {
     assert.equal(await inlinePage.inputValue(), "3");
   });
 }
+
+test("previews a protected community PDF handout inside the post", async (t) => {
+  const page = await openTopic(t, "?standalone=1&handout=1&detached=1");
+  await fileLink(page).scrollIntoViewIfNeeded();
+  const inline = page.getByRole("region", { name: "Handbuch.pdf" });
+  await inline.locator(".pdfViewer canvas").first().waitFor({ timeout: 6000 });
+  assert.equal(await fileLink(page).isVisible(), false);
+  assert.equal(
+    await inline.getByRole("link", { name: "Herunterladen" }).getAttribute("href"),
+    `${origin}/zlb-community/c/7/handouts/36`,
+  );
+  await inline.getByRole("button", { name: "Nächste Seite" }).click();
+  assert.equal(await inline.getByRole("spinbutton", { name: "Seite" }).inputValue(), "2");
+  await inline.getByRole("button", { name: "Vollbild" }).click();
+  const current = viewer(page).getByRole("spinbutton", { name: "Seite" });
+  await current.waitFor({ timeout: 6000 });
+  assert.equal(await current.inputValue(), "2");
+});
 
 test("replaces a PDF onebox with the embedded reader", async (t) => {
   const page = await openTopic(t, "?onebox=1", 900);

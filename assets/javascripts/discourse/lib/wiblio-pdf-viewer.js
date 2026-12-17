@@ -185,7 +185,8 @@ export function decoratePdfAttachments(cooked, options) {
     let stopInline;
     if (
       url.origin === location.origin &&
-      /\/(?:uploads|secure-uploads)\//.test(url.pathname) &&
+      (/\/(?:uploads|secure-uploads)\//.test(url.pathname) ||
+        /^\/zlb-community\/c\/\d+\/handouts\/\d+$/.test(url.pathname)) &&
       (!onebox || link === title)
     ) {
       const paragraph = link.closest("p");

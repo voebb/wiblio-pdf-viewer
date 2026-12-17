@@ -2,7 +2,9 @@
 
 Das Discourse-Plugin zeigt hochgeladene PDFs in einem eingebetteten Viewer über die Beitragsbreite. Im Beitrag gibt es Seitenwahl, eine aufklappbare Seitenübersicht und **Vollbild**. Suche und Zoom stehen im Vollbild zur Verfügung. Direkt im Browser aufgerufene PDF-Kurzlinks führen zum zugehörigen Beitrag und starten den Vollbild-Viewer. Voraussetzung ist ein Beitrag, den das aktuelle Konto sehen darf. Der Viewer bietet Suche, Zoom, Seitenminiaturen und Links zu einzelnen Seiten. **Zurück zum Beitrag**, Browser-Zurück und `Esc` schließen ihn.
 
-Die Komponente ruft PDF-Daten über den bestehenden Discourse-Upload ab. **Herunterladen** verwendet den Discourse-Parameter `dl=1`. Bei einem Ladefehler bietet **Im Browser öffnen** den nativen PDF-Viewer an. Die Discourse-Zugriffsprüfungen gelten auch für direkte Links.
+Auch geschützte PDF-Anhänge einer Wiblio-Community erscheinen direkt im Beitrag. Der Link muss als Anhang mit dem Dateinamen einschließlich `.pdf` beschriftet sein. Die Vorschau lädt das Dokument über die ursprüngliche Community-Adresse. Bei fehlendem Zugriff bleibt der Link sichtbar und die Vorschau entfällt.
+
+Für reguläre Anhänge ruft die Komponente PDF-Daten über den bestehenden Discourse-Upload ab. **Herunterladen** verwendet den Discourse-Parameter `dl=1`. Bei einem Ladefehler bietet **Im Browser öffnen** den nativen PDF-Viewer an. Die Discourse-Zugriffsprüfungen gelten auch für direkte Links.
 
 ## Installation
 
@@ -18,7 +20,7 @@ Discourse neu starten und die Einstellung `wiblio_pdf_viewer_enabled` aktivieren
 
 Der Viewer setzt Discourse `2026.12.0-latest` oder neuer voraus. Der erste Kompatibilitätszweig ist `d-compat/2026.12`. Bei einem Checkout des Standardzweigs verwendet Discourse den passenden `d-compat/<Jahr>.<Monat>`-Zweig, sobald er am Remote existiert.
 
-Der [Kompatibilitätsworkflow](.github/workflows/d-compat-branch.yml) läuft montags und kann manuell gestartet werden. Sobald ein stabiles Discourse-Release ab `2026.12` veröffentlicht ist, startet der Workflow die Tests auf dem passenden Kompatibilitätszweig. Fehlt der Zweig, legt ihn der offizielle Discourse-Workflow vorher an.
+Der [Kompatibilitätsworkflow](.github/workflows/d-compat-branch.yml) läuft montags und kann manuell gestartet werden. Sobald ein stabiles Discourse-Release ab `2026.12` veröffentlicht ist, startet der Workflow die Tests auf dem passenden Kompatibilitätszweig. Fehlt der Zweig, prüft die CI zuerst den aktuellen Stand von `main` gegen das Release. Nur ein erfolgreicher Stand wird übernommen. Der Workflow wartet auf das Ergebnis der Zweigtests.
 
 ## Entwicklung
 
